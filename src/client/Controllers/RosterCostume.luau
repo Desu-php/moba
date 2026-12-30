@@ -165,7 +165,7 @@ function Costume.dress(model: Model, folder: Instance): boolean
 	local asset = cache[key]
 	if not asset then
 		local source = Media:FindFirstChild(key) :: Instance
-		asset = {source=source, fallback=fallback(source), detailed=nil, waiting={}, requested=false}
+		asset = {source=source, fallback=fallback(source), detailed=nil, waiting={}, requested=false} :: Asset
 		cache[key] = asset
 	end
 	assemble(model,folder,key,asset)

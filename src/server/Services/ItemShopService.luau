@@ -1,5 +1,6 @@
 --!strict
 local Metrics=require(script.Parent.SimulationMetrics)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -79,6 +80,14 @@ local function trade(player: Player, ...: any): (boolean, string)
  local ok, success, reason = pcall(transaction)
  session.busy = false
  if not ok then warn("[Shop] " .. tostring(success)); return false, "Unavailable" end
+ if success then
+  if not selling then CombatMetrics.purchase(player.UserId,itemId,now) end
+  if item.Permanent then
+   local profile = Progression.Get(player)
+   local hero = tostring(player:GetAttribute("HeroId"))
+   if profile then CombatMetrics.inventory(player.UserId,hero,profile.Owned,Items.Builds[hero]) end
+  end
+ end
  return success, reason
 end
 function Shop.TryPurchase(player: Player, ...: any): (boolean, string)

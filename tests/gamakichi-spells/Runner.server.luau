@@ -18,6 +18,7 @@ local function waitFor(fn: () -> boolean,seconds: number,name: string)
  local limit=os.clock()+seconds; repeat if fn() then return end; task.wait(.02) until os.clock()>=limit; error("Timeout: "..name)
 end
 local models:{Model}={}
+local updateSummons=Gama.Update
 local ok,err=xpcall(function()
  waitFor(function() return #Players:GetPlayers()==2 and Match.GetState()~=nil end,90,"two clients")
  local state=Match.GetState(); assert(state); state.phase="Preparing"; state.preparationEnds=0
@@ -32,11 +33,20 @@ local ok,err=xpcall(function()
  local pa,pb=Progression.Get(a),Progression.Get(b); assert(pa and pb)
  for _=1,6 do assert(Learning.learn(pa,"Gamakichi")) end
  assert(Learning.learn(pb,"Gamakichi")); Progression.Publish(a); Progression.Publish(b)
+ -- The summon now acquires its own targets. Suppress scans before the first
+ -- simulation step, while keeping the actual spell, damage and cleanup logic.
+ Gama.Update=function(now: number,delta: number)
+  for _,owner in {a,b} do
+   local summon=Gama.Get(owner)
+   if summon then summon.autoTarget=nil; summon.nextScan=now+1 end
+  end
+  updateSummons(now,delta)
+ end
  check("adult summon admitted",Ability.HandleRequest(a,1,actor,"Gamakichi",state.roundId))
  check("early summon admitted",Ability.HandleRequest(b,1,other,"Gamakichi",state.roundId))
  waitFor(function()return Gama.Get(a)~=nil and Gama.Get(b)~=nil end,3,"summon arrival")
  local r,early=Gama.Get(a),Gama.Get(b); assert(r and early)
- r.commands.holding=true;early.commands.holding=true -- Isolate manual spell boundaries from autonomous casts.
+ check("no autonomous spell before manual tests",r.spells.oilReady==0 and r.spells.chopReady==0 and early.spells.oilReady==0)
  local function dummy(name: string,team: string,position: Vector3): (Model,Humanoid)
   local m=Instance.new("Model"); m.Name=name; local p=Instance.new("Part"); p.Name="HumanoidRootPart"; p.Anchored=true; p.Size=Vector3.new(2,4,2); p.Position=position; p.Parent=m
   local h=Instance.new("Humanoid"); h.MaxHealth=10000; h.Health=10000; h.Parent=m; m.PrimaryPart=p
@@ -120,4 +130,5 @@ local ok,err=xpcall(function()
  print("[GamakichiSpellsTests] ALL PASS: "..count.." checks")
  return "passed"
 end,function(message) return debug.traceback(tostring(message),2) end)
+Gama.Update=updateSummons
 if not ok then warn("[GamakichiSpellsTests] FAILED after "..count..": "..tostring(err)) end

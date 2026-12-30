@@ -62,7 +62,7 @@ function Scene.build(radius:number)
  end)
  local tint=Instance.new("ColorCorrectionEffect")
  tint.Name="ArenaSunset"
- tint.Parent=game.Lighting
+ tint.Parent=game:GetService("Lighting")
  local scroll=Instance.new("Model")
  scroll.Name="ArenaScroll"
  scroll.Parent=folder
@@ -83,7 +83,7 @@ function Scene.build(radius:number)
   local pos=state:GetAttribute("ScrollPosition")
   local kind=state:GetAttribute("ScrollType")
   if typeof(pos)=="Vector3" and typeof(kind)=="number" then
-   local visible=now>=(state:GetAttribute("ScrollAt") or 0)
+   local visible=now>=((state:GetAttribute("ScrollAt") :: number?) or 0)
    local c=Color3.fromHex(colors[kind])
    core.Color=c;aura.Color=c
    aura.CFrame=CFrame.new(pos+Vector3.yAxis*.32)*CFrame.Angles(0,0,math.pi/2)

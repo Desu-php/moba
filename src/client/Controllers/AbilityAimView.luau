@@ -34,7 +34,7 @@ local function chainEdge(degrees: number): {Vector2}
 	end
 	return points
 end
-local chainEdges = {chainEdge(30),chainEdge(80)}
+local chainEdges: {{Vector2}} = {chainEdge(30),chainEdge(80)}
 
 local function ribbon(a: Vector3, b: Vector3, dir: Vector3, r: number, color: Color3, endRadius: number?)
 	local side = dir:Cross(Vector3.yAxis)

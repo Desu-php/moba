@@ -89,6 +89,7 @@ function Account.result(snapshot:any, roundId:number):any
 end
 
 function Account.summary(snapshot:any, result:any):string
+	if not result and snapshot.retrying then return "Повторяем сохранение…" end
 	if snapshot.status=="Unavailable" then return "Профиль недоступен" end
 	if not result then return "Сохранение…" end
 	if not result.eligible then return "Без наград" end

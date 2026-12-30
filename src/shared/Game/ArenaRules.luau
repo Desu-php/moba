@@ -51,7 +51,7 @@ function A.rank(rows:{any}):number?
  table.sort(rows,function(a,b)
   if A.better(a,b) then return true end
   if A.better(b,a) then return false end
-  return a.id<b.id
+  return (a.id :: number)<(b.id :: number)
  end)
  if #rows<2 or not A.better(rows[1],rows[2]) then return nil end
  return rows[1].id

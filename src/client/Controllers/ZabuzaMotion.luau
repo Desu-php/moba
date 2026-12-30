@@ -17,7 +17,7 @@ local function sword(m:Model,draw:boolean,trail:boolean)
  local arc=grip:FindFirstChild("Arc")
  if arc and arc:IsA("Trail") then arc.Enabled=trail and body.LocalTransparencyModifier<1 and not m:GetAttribute("KakashiConcealed") end
 end
-local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?)
+local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?): {[string]:CFrame}?
  local cast=m:GetAttribute("ZabuzaCast")
  local elapsed=math.max(0,now-((m:GetAttribute("ZabuzaCastAt") or now) :: number))
  local attack=not cast and (key:match("^Punch%d$")~=nil or key=="HeavyPunch")

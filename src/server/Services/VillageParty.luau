@@ -8,10 +8,10 @@ local Memory = game:GetService("MemoryStoreService")
 local studio = game:GetService("RunService"):IsStudio()
 
 local Party = {}
-type Destination = {job: string?, reserved: boolean?, full: {[string]: number}?}
+type Destination = {job: string?, reserved: boolean?, full: {[string]: number}?, lease: number?, fresh: boolean?}
 export type Group = {
 	members: {Player}, ready: boolean, message: string?, target: string?, reserved: boolean?,
-	busy: boolean, searching: boolean, nextPoll: number, validUntil: number,
+	busy: boolean, searching: boolean, nextPoll: number, validUntil: number, roster: {number}?, timeout: number?,
 }
 local groups: {[string]: Group} = {}
 
@@ -25,30 +25,36 @@ local function sameMembers(a: {Player}, b: {Player}): boolean
 	return true
 end
 
--- Elect an actual participating public server with space, regardless of which
--- subset joined first. If every room reported full, allocate ONE fresh village.
--- TTL covers staggered transfers without a permanent party -> instance binding.
+-- Only a server running an unlocked village can nominate itself. A private
+-- presence alone can equally be an active fight or a VIP, never nominate it.
+-- A follower updating this key must not extend the chosen host's lease.
 local function destination(id: string, group: Group, jobs: {[string]: boolean}, count: number): Destination?
-	local rooms = Memory:GetHashMap("VillagePartyV1/"..game.PlaceId)
+	local rooms = Memory:GetHashMap("VillagePartyV2/"..game.PlaceId)
 	local reserved = Http:GenerateGUID(false)
+	local private = game.PrivateServerId ~= ""
+	local here = if private then game.PrivateServerId else game.JobId
 	return rooms:UpdateAsync(id, function(old: Destination?): Destination?
 		if groups[id] ~= group then return nil end
+		for _, p in group.members do
+			if p.Parent ~= Players or not p:GetAttribute("InVillage") or Party.id(p) ~= id then return nil end
+		end
 		local now = workspace:GetServerTimeNow()
-		if game.PrivateServerId ~= "" then return {job=game.PrivateServerId,reserved=true} end
-		if old and old.reserved then return old end
 		local full: {[string]: number} = {}
 		if old and old.full then
 			for job, untilTime in old.full do
-				if jobs[job] and untilTime > now then full[job] = untilTime end
+				if jobs[job] ~= nil and untilTime > now then full[job] = untilTime end
 			end
 		end
 		local space = Players.MaxPlayers - #Players:GetPlayers() + #group.members
-		full[game.JobId] = if space < count then now + 12 else nil
+		full[here] = if space < count then now + 12 else nil
 		local chosen = old and old.job
-		if chosen and jobs[chosen] and not full[chosen] then return {job=chosen, full=full} end
-		if not full[game.JobId] then return {job=game.JobId, full=full} end
-		for job in jobs do if not full[job] then return {full=full} end end
-		return {job=reserved,reserved=true}
+		if old and chosen and chosen ~= here and not full[chosen] and (old.lease or 0) > now
+			and (old.fresh or jobs[chosen] ~= nil) then
+			return {job=chosen,reserved=old.reserved,lease=old.lease,full=full,fresh=old.fresh}
+		end
+		if not full[here] then return {job=here,reserved=private,full=full,lease=now+12} end
+		for job, public in jobs do if public and not full[job] then return {full=full} end end
+		return {job=reserved,reserved=true,fresh=true,lease=now+45}
 	end, 45)
 end
 
@@ -64,23 +70,30 @@ local function inspect(id: string, group: Group): (boolean, string?, Destination
 		seen[entry.UserId] = true
 		count += 1
 		if entry.JobId == game.JobId then here += 1 end
-		if not entry.PrivateServerId or entry.PrivateServerId == "" then jobs[entry.JobId] = true end
+		if not entry.PrivateServerId or entry.PrivateServerId == "" then
+			jobs[entry.JobId] = true
+		else
+			jobs[entry.PrivateServerId] = false
+		end
 	end
 	if groups[id] ~= group or here ~= #group.members then return false,pending,nil end
 	for _, p in group.members do
 		if not seen[p.UserId] or p.Parent ~= Players or Party.id(p) ~= id then return false,pending,nil end
 	end
+	local roster: {number} = {}
+	for user in seen do table.insert(roster,user) end
+	group.roster = roster
 	if here == count then return true,nil,nil end
 	if count > Players.MaxPlayers then return false,"Пати больше вместимости деревни",nil end
 	-- Never follow a player into a reserved fight or move visitors out of a VIP server.
 	if game.PrivateServerOwnerId ~= 0 then return false,"Пати в другой деревне",nil end
-	if game.PrivateServerId == "" and not next(jobs) then return false,pending,nil end
 	local route = destination(id,group,jobs,count)
 	return false,pending,route
 end
 
 local function refresh(id: string, group: Group)
 	group.busy = true
+	group.timeout = workspace:GetServerTimeNow()+12
 	local searching = group.searching
 	task.spawn(function()
 		local ok, ready, message, route = pcall(inspect,id,group)
@@ -92,7 +105,7 @@ local function refresh(id: string, group: Group)
 		group.target = if ok and route then route.job else nil
 		group.reserved = if ok and route then route.reserved else nil
 		group.message = if ok then message else "Проверяем состав пати…"
-		group.validUntil = now + 12
+		group.validUntil = math.min(now + 12,if ok and route and route.lease then route.lease else math.huge)
 		group.nextPoll = now + (if not group.ready then 3 elseif searching then 5 else 10)
 	end)
 end
@@ -112,7 +125,7 @@ function Party.update(players: {Player}, now: number): {[string]: Group}
 			if p:GetAttribute("QueueStatus") == "Searching" then searching = true end
 		end
 		local group: Group = groups[id]
-		if not group or not sameMembers(group.members,members) then
+		if not group or not sameMembers(group.members,members) or (group.busy and now >= (group.timeout or math.huge)) then
 			group = {members=members, ready=studio, searching=searching, nextPoll=0, validUntil=math.huge, busy=false} :: Group
 			groups[id] = group
 		end
@@ -127,6 +140,11 @@ function Party.update(players: {Player}, now: number): {[string]: Group}
 		if not group.busy and now >= group.nextPoll then refresh(id,group) end
 	end
 	return groups
+end
+
+function Party.invalidate(id: string)
+	local group = groups[id]
+	if group then groups[id] = nil end
 end
 
 -- Synchronous, also used from inside MemoryStore.UpdateAsync and on delivery.

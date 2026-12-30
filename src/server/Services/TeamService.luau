@@ -14,7 +14,7 @@ local Mode = require(script.Parent.GameModeService)
 type ArenaSpawn = (Player, Model, boolean) -> ()
 local arenaSpawn: ArenaSpawn
 local A=require(Shared.Game.ArenaRules)
-local TeamService = {}
+local TeamService = {observe=function(_p:Player, _key:string, _value:any?) end}
 local neutral: { [Model]: boolean } = setmetatable({}, { __mode = "k" })
 function TeamService.RegisterNeutral(model: Model) neutral[model] = true end
 function TeamService.RemoveNeutral(model: Model) neutral[model] = nil end
@@ -221,6 +221,7 @@ local function characterAdded(player: Player, character: Model)
 			character:SetAttribute("CombatDisabled", frozen or character:GetAttribute("Restoring") == true)
 		end
 		player:SetAttribute("HeroSpawnReady", true)
+		TeamService.observe(player,"Spawn",nil)
 		player:SetAttribute("RespawnAt", nil)
 		deaths[player] = humanoid.Died:Connect(function()
 			player:SetAttribute("HeroSpawnReady", false)
@@ -269,6 +270,7 @@ local function add(player: Player)
 	local id: string? = if allowed and current.phase ~= "Finished" then Roster.join(members,player.UserId,now) else nil
 	if not id and Mode.RequiresHeroSelection() then
 		-- Stale transfers and unreserved arrivals never consume a seat.
+		if reconnect then TeamService.observe(player,"ReturnOutcome","Rejected") end
 		player:SetAttribute("Spectating",true)
 		player.Neutral = true
 		Village.exit(player,nil)
@@ -294,6 +296,7 @@ local function add(player: Player)
 			if not restored then
 				-- Roster.join cleared the reservation. Roll it back without
 				-- extending the window or consuming the original return route.
+				TeamService.observe(player,"ReturnOutcome","RestoreFailed")
 				Roster.leave(members,player.UserId,expires)
 				syncCounts()
 				player.Neutral = true
@@ -313,6 +316,7 @@ local function add(player: Player)
 			player:SetAttribute("ArrivalUsed",true)
 			player:SetAttribute("DraftReadyRound",current.roundId)
 			Directory.release(player.UserId)
+			TeamService.observe(player,"ReturnOutcome","Restored")
 		end
 	else
 		-- Roblox permits clearing these object references; the API definitions omit nil.
@@ -369,6 +373,7 @@ local function startGroup(mode: string, group: {Player}, training: number?, user
 			p:SetAttribute("Eliminated",false)
 			p.RespawnLocation = (assert(map) :: any).SpawnPoints[id].Hero
 			Village.lock(p)
+			TeamService.observe(p,"Draft",{round=current.roundId,mode=mode,size=training or #group,bots=training~=nil})
 		else
 			p.Neutral = true
 			p:SetAttribute("TeamId",nil)
@@ -518,13 +523,16 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 	Players.PlayerRemoving:Connect(function(player)
 		local index = table.find(visitors,player)
 		if index then table.remove(visitors,index) end
-		TeamService.Disconnect(player)
-		if Mode.Layout().id=="Arena" then
+		-- A rejected second arrival is a visitor. Its PlayerRemoving can run
+		-- after the original account has already reclaimed its combat seat.
+		local ownsSeat = connections[player] ~= nil and player:GetAttribute("Spectating") ~= true
+		if ownsSeat then TeamService.Disconnect(player) end
+		if ownsSeat and Mode.Layout().id=="Arena" then
 			local side=match.teams[A.team(player.UserId)]
 			if side then side.active=false end
 		end
-		local wasAssigned = roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
-		if roster then
+		local wasAssigned = ownsSeat and roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
+		if ownsSeat and roster then
 			-- Reserved members were detached by Disconnect before profile teardown.
 			if not Mode.RequiresHeroSelection() and match.phase == "InProgress" then
 				Roster.leave(roster,player.UserId,math.huge)

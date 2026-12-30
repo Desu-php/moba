@@ -203,6 +203,7 @@ print("PASS stale SocialService and MemoryStore replies ignored after clear, cac
 -- Simulate a user with a valid reconnect offer on the non-hosting server.
 local function adapter(game)
 	local transitions, returns, deferred = {}, {}, {}
+	game.remotes,game.rejoins={},{}
 	local function signal() return {Connect=function(self,fn) self.callback=fn end} end
 	local function attrib(object)
 		object.SetAttribute = function(self,key,value) self[key]=value end
@@ -212,20 +213,40 @@ local function adapter(game)
 	game.GameId=456
 	game.Players.PlayerRemoving=signal()
 	game.PhysicsService={}
-	local shared = {Config={VillageLobby={PollInterval=.1,arrival=function(i) return i end},MatchSizes={}},Game={VillageQueue={}}}
+	local shared = {Config={VillageLobby={PollInterval=.1,arrival=function(i) return i end},MatchSizes=require("../src/shared/Config/MatchSizes")},
+		Game={VillageQueue=require("../src/shared/Game/VillageQueue")}}
 	game.ReplicatedStorage = {WaitForChild=function() return shared end}
 	local script = {Parent={
 		VillageParty=game.party,
-		RejoinDirectory={lookup=function(p) return p.route end},
+		RejoinDirectory={window=60,lookup=function(p)
+			p.reads=(p.reads or 0)+1
+			if p.suspend then p.pending=coroutine.running();coroutine.yield() end
+			if p.unavailable then return nil,"Unavailable" end
+			if p.route and p.route.expires<=now then return nil,"Expired" end
+			return p.route,if p.route then "Found" else "Missing"
+		end},
 		LobbyTransport={
-			arrival=function() return nil end,
-			returnToVillage=function(group,_,intent) table.insert(returns,{group=group,intent=intent}) end,
-			toVillageInstance=function(group,job) table.insert(transitions,{group=group,job=job}) end,
+			sameRoster=function(first,second) return table.concat(first,",")==table.concat(second,",") end,
+			arrival=function(p)
+				if p.ticket then return "Arena",2,nil,p.ticket,{p.UserId,9999} end
+				return nil
+			end,
+			rejoin=function(p,route,fail) table.insert(game.rejoins,{p=p,route=route,fail=fail}) end,
+			returnToVillage=function(group,fail,intent) table.insert(returns,{group=group,intent=intent,fail=fail}) end,
+			toVillageInstance=function(group,job,fail,reserved,intent)
+				table.insert(transitions,{group=group,job=job,fail=fail,reserved=reserved,intent=intent})
+			end,
 		},
 		CrossServerQueue={new=function() return {step=function() end,leave=function() end} end},
 	}}
 	local Vector3 = {new=vector.create}
-	local Instance = {new=function() return {OnServerEvent=signal()} end}
+	local Instance = {new=function(class)
+		local obj={OnServerEvent=signal()}
+		if class=="RemoteEvent" then
+			obj.OnServerEvent.Connect = function(_,fn) game.remotes[obj.Name]=fn end
+		end
+		return obj
+	end}
 	local task = {spawn=task.spawn,wait=function() end,defer=function(fn) table.insert(deferred,fn) end}
 	local function require(m) return assert(m) end
 	local service = (function()
@@ -280,3 +301,212 @@ server.exit(p2,{action="Village",mode="Arena",size=4})
 flush()
 assert(#returns==4 and #returns[3].group==1 and returns[3].intent.action=="Search" and returns[4].intent.action=="Village")
 print("PASS compatible returns stay together, individual result choices remain independent")
+
+-- Both arrival orders, 12 independent refreshes. Only a polling village can
+-- nominate itself, not an arbitrary private JobId from SocialService.
+for n=2,5 do
+	for _,reverse in {true,false} do
+		local id="private-"..n..tostring(reverse)
+		local l,r=village("East","east-"..id),village("West","west-"..id)
+		for i=1,n do (if i%2==1 then l else r):add(500+i,id) end
+		view(id,l,r)
+		local host,guest=if reverse then r else l,if reverse then l else r
+		for i=1,12 do
+			local h,g=host:poll(id),guest:poll(id)
+			assert(h.reserved and h.target==host.PrivateServerId and g.reserved and g.target==h.target)
+			assert(not h.ready and not g.ready)
+			now+=5
+		end
+		-- Losing the host heartbeat must not pin an expired target forever.
+		now+=13
+		assert(guest:poll(id).target==guest.PrivateServerId)
+		assert(host:poll(id).target==guest.PrivateServerId)
+		while #host.Players.list>0 do
+			guest:add(table.remove(host.Players.list).UserId,id)
+		end
+		view(id,guest)
+		assert(guest:poll(id).ready and guest.party.valid(id,guest.Players.list))
+	end
+end
+print("PASS reserved villages, both orders, parties 2..5, lease expiry and convergence")
+
+local blocked,empty=village("blocked","small"),village("empty","large")
+blocked:add(80,"capacity");empty:add(81,"capacity")
+view("capacity",blocked,empty)
+assert(blocked:poll("capacity").target=="small")
+for i=1,9 do blocked:add(100+i) end
+now+=4
+local replacement=blocked:poll("capacity")
+assert(replacement.reserved and replacement.target~="small" and empty:poll("capacity").target==replacement.target)
+print("PASS newly full reserved host replaced atomically")
+
+for _,mode in {"SingleLane","Arena"} do
+	local room=village("Late")
+	local p=room:add(801)
+	local service=adapter(room)
+	local start=now
+	assert(p.reads==1 and not p.RejoinEnds)
+	for t=1,53 do
+		now=start+t
+		if t==3 then p.route={mode=mode,expires=start+60,nonce="one"} end
+		service.update(now)
+		if t>=3 then assert(p.RejoinMode==mode and p.RejoinEnds==start+60) end
+	end
+	assert(p.reads<=12)
+	p.unavailable=true
+	room.remotes.Rejoin(p)
+	assert(p.RejoinEnds==start+60 and not p.RejoinBusy and p.QueueMessage and #room.rejoins==0)
+	p.unavailable=nil
+	room.remotes.Rejoin(p)
+	assert(#room.rejoins==0,"repeated click bypassed throttling")
+	now+=1
+	room.remotes.Rejoin(p)
+	assert(#room.rejoins==1 and p.RejoinBusy and room.rejoins[1].route.nonce=="one")
+	room.rejoins[1].fail(p)
+	assert(not p.RejoinBusy and p.RejoinEnds==start+60)
+	now+=1
+	p.route=nil
+	room.remotes.Rejoin(p)
+	assert(not p.RejoinEnds and not p.RejoinMode and #room.rejoins==1)
+	now=start+60
+	service.update(now)
+	local reads=p.reads
+	now+=30
+	service.update(now)
+	assert(p.reads==reads)
+end
+print("PASS delayed publication at 3s through 53s, failed click, retry, revocation and bounded polls in both modes")
+
+local loading=village("Loading")
+local slow=loading:add(80)
+slow.route={mode="Arena",expires=now+60,nonce="valid"}
+local svc=adapter(loading)
+slow.suspend=true
+loading.remotes.Rejoin(slow)
+assert(slow.RejoinBusy)
+now+=8
+svc.update(now)
+assert(not slow.RejoinBusy and slow.RejoinEnds)
+slow.suspend=nil
+resume(slow.pending)
+assert(#loading.rejoins==0)
+slow.unavailable=true
+now+=52
+svc.update(now)
+assert(not slow.RejoinEnds and not slow.RejoinMode)
+local other=loading:add(99)
+other.suspend=true
+other.route={mode="Arena",expires=now+60}
+other.GetJoinData=function() return {} end
+other.SetAttribute=slow.SetAttribute
+svc.enter(other)
+other.Parent=nil
+loading.Players.PlayerRemoving.callback(other)
+resume(other.pending)
+assert(not other.RejoinEnds)
+print("PASS stale read after timeout, exact 60s cutoff, disconnect cleanup")
+
+local final=village("Finished","battle")
+local left,right=final:add(901,"after"),final:add(902,"after")
+local lobby,_,outgoing,drain=adapter(final)
+drain()
+table.clear(outgoing)
+for i,p in {left,right} do
+	lobby.exit(p,{action="Search",mode="SingleLane",size=6,side=if i==1 then "Red" else "Blue"})
+end
+drain()
+assert(#outgoing==1 and #outgoing[1].group==2)
+outgoing[1].fail(left)
+local token=assert(left.QueueRetry)
+assert(left.QueueStatus=="Retry" and right.QueueStatus=="Departing")
+lobby.enter(left) -- TeamService.Reset can run after the last results vote
+assert(left.QueueStatus=="Retry" and left.QueueRetry==token)
+final.remotes.Leave(left,"Retry",token)
+final.remotes.Leave(left,"Retry",token)
+drain()
+assert(#outgoing==2 and #outgoing[2].group==1 and outgoing[2].group[1]==left)
+local kept=outgoing[2].intent
+assert(kept.action=="Search" and kept.mode=="SingleLane" and kept.size==6)
+assert(kept.sides["901"]=="Red" and kept.sides["902"]=="Blue" and #kept.roster==2)
+outgoing[2].fail(left)
+final.remotes.Leave(left,"Cancel",token)
+assert(left.QueueStatus=="Retry" and left.QueueRetry~=token)
+final.remotes.Leave(left,"Cancel",left.QueueRetry)
+drain()
+assert(#outgoing==3 and outgoing[3].intent==nil and not left.QueueMode and not left.QueueSide)
+outgoing[1].fail(right)
+right.PartyId=""
+final.remotes.Leave(right,"Retry",right.QueueRetry)
+assert(#outgoing==4 and outgoing[4].intent==nil)
+print("PASS partial transfer, results reset, retry Valley 3v3 Red + roster, stale prompt, cancellation and changed party")
+
+local waitRoom=village("In transit","match-1")
+local alone=waitRoom:add(801)
+alone.ticket="match-1"
+local gather,_,sent=adapter(waitRoom)
+assert(alone.QueueStatus=="Gathering")
+now+=35
+gather.update(now)
+assert(#sent==1 and alone.QueueStatus=="Departing")
+alone.ArrivalUsed=nil
+gather.enter(alone)
+assert(alone.QueueStatus=="Departing" and #sent==2)
+now+=36
+gather.update(now)
+assert(#sent==2)
+print("PASS missing arrival stops gathering, same reservation cannot start a second lobby")
+
+local leader,remote=village("Local"),village("Other")
+local owner=leader:add(99,"retryParty")
+local moving=remote:add(100,"retryParty")
+view("retryParty",leader,remote)
+assert(leader:poll("retryParty").target==leader.JobId)
+local join,transfers=adapter(remote)
+for i=1,4 do now+=1;join.update(now) end
+assert(#transfers==1 and transfers[1].job==leader.JobId)
+transfers[1].fail(moving)
+remote.remotes.Leave(moving,"Retry",moving.QueueRetry)
+now+=1
+join.update(now)
+assert(#transfers==2 and transfers[2].job==leader.JobId)
+transfers[2].fail(moving)
+remote.remotes.Leave(moving,"Cancel",moving.QueueRetry)
+now+=5
+join.update(now)
+assert(#transfers==2 and not moving.QueueStatus)
+print("PASS party transfer retry and explicit cancel without looping")
+
+for _, dependency in {"social","memory"} do
+	local id = "timeout-"..dependency
+	local x,y=village("x"),village("y")
+	x:add(601,id);y:add(602,id)
+	view(id,x,y)
+	x.pause=dependency
+	local stale=x:poll(id)
+	assert(stale.busy)
+	local pending=x.pending
+	x.pause=nil
+	now+=12
+	local fresh=x:poll(id)
+	assert(not fresh.busy and fresh~=stale and fresh.target=="x")
+	local before=writes
+	resume(pending)
+	assert(writes==before and x:poll(id)==fresh)
+end
+print("PASS stalled party membership and destination lookups recover, stale replies ignored")
+
+local root,branch=village("root"),village("branch")
+root:add(70,"split")
+local opted,idle=branch:add(71,"split"),branch:add(72,"split")
+opted.join={SourceGameId=456,SourcePlaceId=1234,TeleportData={intent={action="Search",mode="SingleLane",size=6,sides={["71"]="Red"}}}}
+view("split",root,branch)
+root:poll("split")
+local split,moves=adapter(branch)
+for i=1,3 do now+=1; split.update(now) end
+local moved=assert(moves[1])
+local action=assert(moved.intent.choices["71"])
+assert(action.sides["71"]=="Red" and action.size==6 and #action.roster==3 and not moved.intent.choices["72"])
+moved.fail(opted)
+branch.remotes.Leave(opted,"Retry",opted.QueueRetry)
+assert(opted.SearchAfterLoad=="SingleLane" and opted.SearchSize==6 and opted.SearchSide=="Red" and not idle.SearchAfterLoad)
+print("PASS split arrival preserves individual search intent without enrolling idle party members")

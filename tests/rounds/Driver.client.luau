@@ -4,6 +4,7 @@ assert(game:GetService("RunService"):IsStudio())
 local Storage = game:GetService("ReplicatedStorage")
 local player = game:GetService("Players").LocalPlayer
 local gui = player:WaitForChild("PlayerGui")
+local I18n = require(script.Parent:WaitForChild("Client"):WaitForChild("Localization"))
 local driver = Storage:WaitForChild("RoundTestDriver") :: RemoteEvent
 local state = Storage:WaitForChild("SurvivalState")
 local selection = Storage:WaitForChild("HeroSelection") :: RemoteEvent
@@ -18,9 +19,11 @@ local function status()
 	local screen = gui:FindFirstChild("MatchResults")
 	local panel = screen and screen:FindFirstChild("Results",true)
 	local title = panel and panel:FindFirstChild("ResultText")
+	local source = if title and title:IsA("TextLabel") then I18n.source(title) else ""
 	return {
 		visible = screen and screen:IsA("ScreenGui") and screen.Enabled,
-		title = if title and title:IsA("TextLabel") then title.Text else "",
+		-- Validate the displayed translation and report a locale-independent result to the server.
+		title = if title and title:IsA("TextLabel") and title.Text == I18n.text(source) then source else "",
 		copies = copies,
 		complete = panel and panel:FindFirstChild("Replay") and panel:FindFirstChild("ChangeMode")
 			and panel:FindFirstChild("Village") and panel:FindFirstChild("Table") and panel:FindFirstChild("Podium") ~= nil,

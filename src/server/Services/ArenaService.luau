@@ -1,6 +1,7 @@
 --!strict
 -- One active Arena at a time. clear() releases the board and restores the scene.
 local Players=game:GetService("Players")
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Http=game:GetService("HttpService")
 local Shared=game.ReplicatedStorage.Shared
 local A=require(Shared.Game.ArenaRules)
@@ -221,6 +222,7 @@ function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:
  end
  if ((victim:GetAttribute("ArenaCombat") :: number?) or 0)<now+A.Rest-.2 then victim:SetAttribute("ArenaCombat",now+A.Rest) end
  owner.damage+=amount
+ if not bots[owner.id] then CombatMetrics.tierDamage(owner.id,amount) end
  row.absorbed+=math.max(0,blocked)
  local recent=hits[victim] or {}
  hits[victim]=recent
@@ -321,7 +323,9 @@ function Arena.step(now:number):boolean
    m:PivotTo(CFrame.new(origin+offset+Vector3.yAxis*4))
   end
   if A.outside(m,deadline-now,delta.Magnitude,zone) then
+   local before = h.Health
    h.Health=math.max(0,h.Health-h.MaxHealth*.09*dt)
+   if p then CombatMetrics.zone(id,before-h.Health,h.Health<=0) end
    m:SetAttribute("ArenaCombat",now+A.Rest)
   elseif not inRoom and ((m:GetAttribute("ArenaCombat") :: number?) or 0)<=now and h.Health<h.MaxHealth then
    heal(m,.03*dt,0)
@@ -335,6 +339,7 @@ function Arena.step(now:number):boolean
   if h.Health>0 and pickup and now>=scrollAt and (root.Position-pickup).Magnitude<=6 and not m:GetAttribute("ObitoPhase") then
    -- Claim first so a single scroll cannot refresh two overlapping heroes.
    schedule(scrollAt)
+   if p then CombatMetrics.scroll(id,buff) end
    if buff==A.RefreshScroll then
     if p then resetCooldowns(p)
     else

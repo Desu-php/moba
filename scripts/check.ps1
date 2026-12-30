@@ -186,7 +186,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Hero pure logic type check failed' }
         & $analyzer src/shared/Abilities/NarutoDefinitions.luau src/shared/Abilities/NarutoRules.luau src/shared/Abilities/RasenganState.luau src/shared/Abilities/CloneState.luau src/shared/Abilities/CloneCommands.luau src/shared/Abilities/WorldUnits.luau src/shared/Abilities/NarutoResources.luau tests/NarutoLegend.spec.luau tests/NarutoResources.spec.luau
         if ($LASTEXITCODE -ne 0) { throw 'Naruto Legend domain type check failed' }
-        & $analyzer src/shared/Game/MatchPacingRules.luau tests/MatchPacing.spec.luau src/shared/Game/TowerRules.luau src/shared/Game/LaneRules.luau tests/LaneRules.spec.luau src/shared/Game/StructureRules.luau src/shared/Config/TowerConfig.luau tests/TowerRules.spec.luau
+        & $analyzer src/shared/Game/MatchPacingRules.luau tests/MatchPacing.spec.luau src/shared/Game/LaneRules.luau tests/LaneRules.spec.luau src/shared/Game/StructureRules.luau src/shared/Config/TowerConfig.luau
+        if ($LASTEXITCODE -ne 0) { throw 'Lane/structure type check failed' }
+        # TowerRules.step uses Roblox Vector3. Analyze both the module and its CLI spec with engine definitions.
+        if (-not $LuauLspDirectory) { throw 'TowerRules requires -LuauLspDirectory for Roblox Vector3 definitions.' }
+        & (Join-Path $LuauLspDirectory 'luau-lsp.exe') analyze --flag:LuauSolverV2=true --platform roblox --definitions (Join-Path $LuauLspDirectory 'globalTypes.d.luau') src/shared/Game/TowerRules.luau tests/TowerRules.spec.luau
         if ($LASTEXITCODE -ne 0) { throw 'Tower pure logic type check failed' }
         & $analyzer src/shared/Game/RoundProtocol.luau src/shared/Game/JungleRules.luau tests/Jungle.spec.luau tests/Rounds.spec.luau
         if ($LASTEXITCODE -ne 0) { throw 'Round pure logic type check failed' }
@@ -209,6 +213,16 @@ try {
         foreach ($suite in @('Equipment','ShopIcons','ShopSuggestions','ShopProgress','MadaraSustain')) {
             & $runner "tests/$suite.spec.luau"
             if ($LASTEXITCODE -ne 0) { throw "Shop tests failed: $suite" }
+        }
+        foreach ($suite in @('Analytics','CombatMetrics','Localization')) {
+            & $runner "tests/$suite.spec.luau"
+            if ($LASTEXITCODE -ne 0) { throw "Release tests failed: $suite" }
+        }
+        # Account also runs contribution and client tests. Run the actual service
+        # adapters against isolated stores and queues, never production data.
+        foreach ($suite in @('account','reconnect','matchmaking','village-party','village-seats','analytics')) {
+            & "./tests/run-$suite.ps1" -LuauDirectory $LuauDirectory
+            if ($LASTEXITCODE -ne 0) { throw "Service integration failed: $suite" }
         }
         Write-Output "PASS Luau syntax ($($files.Count) files), pure logic types and unit tests"
     }

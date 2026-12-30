@@ -4,6 +4,8 @@
 -- Pixel rendering, real gestures and teleports still require an engine/device.
 local function noop() end
 local Progress=require("../src/shared/Game/AccountProgress")
+local runnerRules=require("../src/shared/Game/TreeRun")
+local villageRules=require("../src/shared/Game/VillageQueue")
 local HeroConfig=require("../src/shared/Config/HeroConfig")
 local Preferences=require("../src/shared/Game/AccountPreferences")
 local Loadout=require("../src/client/Controllers/TouchLoadout")
@@ -149,6 +151,7 @@ local run={
 	UnbindFromRenderStep=function(_,id) frames[id]=nil end,
 }
 local game={
+	GuiService={GetGuiInset=function() return xy.new(0,58),xy.new(0,0) end},
 	ReplicatedStorage=rs,UserInputService=input,RunService=run,
 	Players={LocalPlayer=player,GetPlayers=function() return {player} end,GetPlayerByUserId=noop},
 	HttpService={JSONDecode=function() return {{id=901,k=2,d=1,a=3,hero="Neji",name="First"}} end},
@@ -308,6 +311,16 @@ click(buy)
 assert(#posted==before,"spent currency before confirmation")
 click(buy)
 assert(#posted==before+1 and posted[#posted][2]=="Equip" and posted[#posted][3]=="Wind")
+local delayed=table.clone(sample)
+delayed.result=nil
+delayed.saving,delayed.purchasing=true,true
+account.OnClientEvent:Fire(delayed)
+assert(profile:WaitForChild("Header"):WaitForChild("NextLevel").Text=="Сохранение…")
+assert(not body:WaitForChild("Wind"):WaitForChild("Action").Active)
+delayed.retrying=true
+account.OnClientEvent:Fire(delayed)
+assert(profile:WaitForChild("Header"):WaitForChild("NextLevel").Text=="Повторяем сохранение…")
+assert(script.Parent.AccountView.summary(delayed,nil)=="Повторяем сохранение…")
 local max=Progress.new()
 max.xp=1000000
 for hero in HeroConfig.Heroes do max.mastery[hero]=1000000 end
@@ -456,6 +469,13 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	entries:SetAttribute("Winner","Blue")
 	entries:SetAttribute("Count",2)
 	assert(mounted==cleaned)
+	-- Studio iPhone 7, stale screen size until first render.
+	screen.AbsoluteSize=xy.new(1280,720)
+	workspace.CurrentCamera.ViewportSize=xy.new(666,374)
+	update(true,now)
+	local initialScale=panel:WaitForChild("UIScale").Scale
+	assert(initialScale*panel.Size[1]<=666 and initialScale*panel.Size[2]<=316,"mobile results clipped on open")
+	workspace.CurrentCamera.ViewportSize=xy.new(1600,900)
 	for _,size in {xy.new(1600,900),xy.new(932,366),xy.new(568,275),xy.new(370,780)} do
 		screen.AbsoluteSize=size
 		update(true,now)
@@ -534,3 +554,59 @@ panel:WaitForChild("Replay").Activated:Fire()
 assert(posted[#posted][2]=="Search" and posted[#posted][3]==5)
 assert(mounted==3 and cleaned==3)
 print("PASS round client controls: independent touch identities, tutorial skip/replay/exit, profile, tasks, seals, 4 viewports, draft, receipts, replay, cancellation, 3 field mounts/cleanups")
+
+-- Isolate queue controls from the other mounted screens. Reuse the same
+-- attribute, signal, and UI doubles as the results and lobby tests above.
+do
+	local visitor=create("Player")
+	local playerGui=create("PlayerGui",visitor)
+	local leave=endpoint(lobby,"Leave")
+	shared.Game.TreeRun=runnerRules
+	shared.Game.VillageQueue=villageRules
+	Color3.fromHex=tint
+	script.Parent.TreeRunView={new=function() return noop end}
+	local function slot()
+		local current={}
+		function current:Connect(fn)
+			assert(not current.fn)
+			current.fn=fn
+			return {Disconnect=function() current.fn=nil end}
+		end
+		return current
+	end
+	local render,key=slot(),slot()
+	local game={
+		GetService=game.GetService, ReplicatedStorage=rs, Players={LocalPlayer=visitor}, TeleportService={},
+		RunService={RenderStepped=render,IsStudio=function() return true end},
+		UserInputService={InputBegan=key,PreferredInput="Touch"},
+	}
+	local runner=(function()
+-- LOAD QueueRunner
+	end)()
+	visitor:SetAttribute("InVillage",true)
+	runner.Start()
+	local before=count()
+	for cycle=1,3 do
+		visitor:SetAttribute("QueueStatus","Searching")
+		local card=playerGui:WaitForChild("QueueRunner"):WaitForChild("Backdrop"):WaitForChild("Run")
+		local cancel,retry=card:WaitForChild("Leave"),card:WaitForChild("Retry")
+		assert(cancel.Visible and not retry.Visible)
+		cancel.Activated:Fire()
+		assert(posted[#posted][1]==leave.Name and posted[#posted].n==1)
+		visitor:SetAttribute("QueueStatus","Departing")
+		render.fn(.11)
+		assert(not cancel.Visible and not retry.Visible)
+		visitor:SetAttribute("QueueRetry",cycle)
+		visitor:SetAttribute("QueueStatus","Retry")
+		render.fn(.11)
+		assert(cancel.Visible and retry.Visible and cancel.Text=="Отменить" and retry.Text=="Повторить")
+		assert(retry.Position[1]+retry.Size[1]<cancel.Position[1] and cancel.Position[1]+cancel.Size[1]<=card.Size[1])
+		for _,button in {retry,cancel} do
+			button.Activated:Fire()
+			assert(posted[#posted][2]==(if button==retry then "Retry" else "Cancel") and posted[#posted][3]==cycle)
+		end
+		visitor:SetAttribute("QueueStatus",nil)
+		assert(not key.fn and not render.fn and count()==before)
+	end
+	print("PASS queue controls, distinct retry/cancel, prompt token and three render/input cleanups")
+end

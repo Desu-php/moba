@@ -46,7 +46,7 @@ local BOTH = {"RightShoulder","RightElbow","RightWrist","LeftShoulder","LeftElbo
 local UPPER = {"Waist","Neck","RightShoulder","RightElbow","RightWrist","LeftShoulder","LeftElbow","LeftWrist"}
 local CARRY = {RasenganCarry=ARM, SageCarry=BOTH, OdamaCarry=UPPER, ShurikenCarry=UPPER, RasenRenCarry=UPPER}
 -- Poses without an end: replayed once a second instead of following a cast.
-Motion.Loops = {Meditation=true, SagePrepare=true, RasenganHelper=true}
+Motion.Loops = {Meditation=true, SagePrepare=true, RasenganHelper=true} :: {[string]:boolean}
 
 function Motion.has(hero: string, castId: string): boolean
 	local takes = Motion.Takes[hero]

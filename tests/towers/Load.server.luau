@@ -5,7 +5,7 @@ local S = game.ServerScriptService.Server.Services
 local Towers = require(S.TowerService)
 local Match = require(S.MatchService)
 local state = assert(Match.GetState())
-assert(state.phase=="InProgress" and #game.Players:GetPlayers()==1)
+assert(state.phase=="InProgress" and #game:GetService("Players"):GetPlayers()==1)
 local oldWave = state.nextWaveAt
 local models: {Model} = {}
 local shots, impacts, peak = 0,0,0
@@ -59,7 +59,8 @@ local ok,err = xpcall(function()
 	script:SetAttribute("Shots",shots)
 	script:SetAttribute("Impacts",impacts)
 	assert(count==18 and impacts>=18 and impacts<=shots and peak<=18*5)
-end,debug.traceback)
+	return nil
+end,function(message) return debug.traceback(tostring(message)) end)
 connection:Disconnect()
 for _,actor in models do actor:Destroy() end
 state.nextWaveAt=oldWave

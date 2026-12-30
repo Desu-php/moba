@@ -1,6 +1,9 @@
 --!nocheck
 -- Appended to the common player, progression and recovery harness by run-reconnect.ps1.
 Shared.Config.BalanceConfig = {}
+local function typeof(obj)
+	return if type(obj)=="table" and obj.IsA then "Instance" else type(obj)
+end
 local gear = (function()
 -- MODULE EquipmentEffects
 end)()
@@ -87,3 +90,28 @@ hero = enter(leave(hero.owner,true))
 gear.contact(hero,second,true,false,now)
 assert(gear.tempo(hero,hero.hp,0,now)==8 and not second:GetAttribute("ItemSilenceUntil"))
 print("PASS respawned enemies and different targets cannot inherit a previous attack chain")
+
+-- The two reverse calls are bound once. No lazy require of hero modules on hit.
+local reflected, refreshed, later = 0, 0, nil
+gear.bindCombat(function(target)
+	assert(target==first)
+	refreshed+=1
+end,function(source,at)
+	assert(source==hero and at==now)
+	reflected+=1
+end)
+task.delay=function(duration,callback) assert(duration==2); later=callback end
+first.Parent=workspace
+hero:SetAttribute("BlinkStrikeUntil",now+1)
+gear.contact(hero,first,true,false,now)
+assert(refreshed==1 and first:GetAttribute("BlinkSlowUntil")==now+2)
+later()
+assert(refreshed==2)
+local other=join(8)
+assert(Progression.Equip(other,"Yata"))
+first.owner=other
+first:SetAttribute("TeamId","Red")
+function first:IsA(name) return name=="Model" end
+assert(gear.block(hero,first,"ItachiBind",now))
+assert(not gear.block(hero,first,"ItachiBind",now) and reflected==1)
+print("PASS blink slows and refreshes at expiry, illusion reflected once per Yata cooldown")

@@ -3,6 +3,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
 local Rules = require(Shared.Game.ProgressionRules).configure(Config, require(Shared.Config.ItemConfig).Items)
 local Teams = require(script.Parent.TeamService)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Economy = { GoldChanged = Instance.new("BindableEvent"), GoldSpent = Instance.new("BindableEvent") }
 local balances: { [Player]: number } = {}
 local function roundId(): number? local state = Teams.GetState(); return if state then state.roundId else nil end
@@ -29,6 +30,7 @@ function Economy.AddGold(player: Player, amount: number, reason: string): number
  local before = balances[player]
  local after = Rules.balanceAfter(before, amount, false); if not after then return 0 end
  balances[player] = after
+ CombatMetrics.gold(player.UserId,after-before)
  if after ~= before then Economy.GoldChanged:Fire(player, after, after - before, reason, roundId()) end
  return after - before
 end
@@ -38,6 +40,7 @@ function Economy.SpendGold(player: Player, amount: number, reason: string): bool
  local after = Rules.balanceAfter(before, amount, true); if not after then return false end
  -- No yield between balance validation and commit.
  balances[player] = after; Economy.GoldChanged:Fire(player, after, after - before, reason, roundId())
+ CombatMetrics.gold(player.UserId,after-before)
  Economy.GoldSpent:Fire(player, amount, reason); return true
 end
 function Economy.Remove(player: Player) balances[player] = nil end

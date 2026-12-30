@@ -111,7 +111,8 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 	local shownBoss=false
 	local untilAt=0
 	local function advise(team:string,now:number,serpent:boolean)
-		if not hint or not message then return end
+		local label=message
+		if not hint or not label then return end
 		hint.Visible=false
 		if viewer:GetAttribute("ShopOpen") or viewer:GetAttribute("StatsOpen") then return end
 		local towers=stage.map:FindFirstChild("Towers")
@@ -122,7 +123,7 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 				if not focused then
 					focused=true
 					untilAt=now+4
-					I18n.set(message,"Башня целится в тебя. Выйди из круга!")
+					I18n.set(label,"Башня целится в тебя. Выйди из круга!")
 				end
 				hint.Visible=untilAt>now
 				return
@@ -131,13 +132,13 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 			if not opened and tower:GetAttribute("IsDestroyed") then
 				opened=true
 				untilAt=now+5
-				I18n.set(message,"Трон открыт. Стражи не держат щит.")
+				I18n.set(label,"Трон открыт. Стражи не держат щит.")
 			end
 		end
 		if serpent and not shownBoss and now>=untilAt then
 			shownBoss=true
 			untilAt=now+5
-			I18n.set(message,"Победи Змея для лечения команды.")
+			I18n.set(label,"Победи Змея для лечения команды.")
 		end
 		hint.Visible=untilAt>now
 	end

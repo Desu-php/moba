@@ -143,7 +143,7 @@ local function collection(area:ScrollingFrame,data:any,w:number,equip:(string)->
 		local action=button(card,"Action",title,w*.62,7,w*.38-8,44)
 		action.BackgroundColor3=if selected then jade elseif canBuy then gold else View.Ink
 		action.TextColor3=if canBuy then View.Ink else muted
-		action.Active=canBuy and not selected
+		action.Active=canBuy and not selected and not data.purchasing
 		action.AutoButtonColor=action.Active
 		action.Activated:Connect(function()
 			if not action.Active then return end
@@ -269,7 +269,8 @@ function Panel.mount(remote:RemoteEvent)
 			b.TextColor3=if i==selected then View.Ink else View.Text
 		end
 		if data.status~="Ready" then
-			label(header,"Status",if data.status=="Unavailable" then "Профиль недоступен" else "Загрузка профиля…",14,12,width-78,44,17,gold)
+			local caption=if data.retrying then "Повторяем сохранение…" elseif data.status=="Unavailable" then "Профиль недоступен" else "Загрузка профиля…"
+			label(header,"Status",caption,14,12,width-78,44,17,gold).TextWrapped=true
 			body.CanvasSize=xy(0,55)
 			if data.status=="Unavailable" then button(body,"Retry","Повторить",2,2,w-4,46).Activated:Connect(read) end
 			return
@@ -277,7 +278,8 @@ function Panel.mount(remote:RemoteEvent)
 		Account.seal(header,equipped,data.level,12,10,46)
 		label(header,"Rank",data.rank,68,3,width-199,29,17,gold).TextWrapped=true
 		Account.bar(header,68,33,width-199,data.xp,data.need,gold)
-		label(header,"NextLevel",Account.untilLevel(data),68,39,width-199,28,13,muted).TextWrapped=true
+		local caption=if data.retrying then "Повторяем сохранение…" elseif data.saving then "Сохранение…" else Account.untilLevel(data)
+		label(header,"NextLevel",caption,68,39,width-199,28,13,if data.saving then gold else muted).TextWrapped=true
 		label(header,"Currency","Жетоны",width-127,9,65,21,14,muted,true)
 		label(header,"Balance",tostring(data.coins),width-127,31,65,24,18,jade,true)
 		local length=0

@@ -1,7 +1,7 @@
 --!strict
 -- Times are seconds on the server cast clock. Root translations are visual only.
 local Motion = {}
-local barrage=(if game then require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions) else require("../../shared/Abilities/GuyDefinitions")).Barrage
+local barrage=if game then require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions).Barrage else nil
 type Pose = {[string]: {number}}
 local sin, pi = math.sin, math.pi
 local function r(x:number,y:number?,z:number?):{number}
@@ -192,7 +192,7 @@ function Motion.victim(model:Model,now:number):CFrame?
 	-- Subtract the real launch impulse. Never move the root part, camera or hurtbox.
 	local dy=math.max(0,lift-math.max(0,model:GetPivot().Position.Y-pair.floor))
 	local roll=if pair.id=="GuyOmote" then 3.12*ease(u,.36,.79)+3.16*ease(u,.89,1) else 0
-	local recoil=if pair.id=="GuyOmote" then 0 else .19*sin(pi*u*(if pair.id=="GuyAsa" then barrage.hits else 10))
+	local recoil=if pair.id=="GuyOmote" then 0 else .19*sin(pi*u*(if pair.id=="GuyAsa" then assert(barrage).hits else 10))
 	return CFrame.new(0,dy,0)*CFrame.Angles(.32*ease(u,0,.22)+roll,0,recoil)
 end
 

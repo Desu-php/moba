@@ -8,7 +8,7 @@ local Settings = require(script.Parent.AccountSettings)
 local Lesson = require(script.Parent.TrainingLesson)
 local Progression = require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
 local xy = UDim2.fromOffset
-local Guide = {}
+local Guide = {observe=function(_key:string,_value:any?,_epoch:any?) end}
 local firstAimed: {[string]:string} = {Neji="NejiPalm", Zabuza="ZabuzaPrison", Nagato="BanshoTenin"}
 
 local function instruction(action: Lesson.Action, touch: boolean, arena: boolean): string
@@ -96,6 +96,7 @@ function Guide.mount(state: Instance)
 	local exit = Guide.exitButton(bar,state)
 	local epoch: number? = nil
 	local manual = false
+	local reported = -1
 	local finishedAt = 0
 	local function objectives(): number
 		return (player:GetAttribute("TrainingObjective") or 0) :: number
@@ -109,9 +110,11 @@ function Guide.mount(state: Instance)
 		finishedAt = 0
 		manual = true
 		if Lesson.nextStep(objectives()) then
+			Guide.observe("Lesson","Skipped",epoch)
 			Lesson.stop()
 			if player:GetAttribute(field) ~= "Completed" then Settings.set(field,"Skipped") end
 		else
+			reported = -1
 			Lesson.start(objectives())
 		end
 	end)
@@ -124,11 +127,16 @@ function Guide.mount(state: Instance)
 			return
 		end
 		if epoch ~= round then
-			epoch,manual,finishedAt = round,false,0
+			epoch,manual,finishedAt,reported = round,false,0,-1
 			Lesson.start(objectives())
 		end
 		if not manual and player:GetAttribute(field) then Lesson.stop() end
 		local action,index,total = Lesson.nextStep(objectives())
+		local completed=if action then index-1 else index
+		if (action or index==total) and completed>reported then
+			reported=completed
+			Guide.observe("Lesson",completed,epoch)
+		end
 		if not action and index==total then
 			Lesson.stop()
 			finishedAt = now+3

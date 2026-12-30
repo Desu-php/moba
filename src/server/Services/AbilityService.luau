@@ -1,5 +1,6 @@
 --!strict
 local Metrics=require(script.Parent.SimulationMetrics)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 -- Network/application boundary. Hero mechanics live in NarutoAbilityService/domain.
 local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
@@ -37,7 +38,7 @@ local Nagato=require(script.Parent.NagatoAbilityService)
 local NagatoDefs=require(Shared.Abilities.NagatoDefinitions)
 local Sasuke=require(script.Parent.SasukeAbilityService)
 local SasukeDefs=require(Shared.Abilities.SasukeDefinitions)
-type Session = { bucket: Limiter.Bucket, lastId: number, lastReply: number }
+type Session = { bucket: Limiter.Bucket, lastId: number, lastReply: number, reported: number }
 local sessions: {[Player]: Session} = {}
 local remote: RemoteEvent? = nil
 local started = false
@@ -140,7 +141,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if player.Parent ~= Players then return false,"Unavailable" end
 	local now = workspace:GetServerTimeNow()
 	local session = sessions[player]
-	if not session then session = {bucket=Limiter.new(Config.Burst,Config.RequestsPerSecond,now),lastId=0,lastReply=0}; sessions[player]=session end
+	if not session then session = {bucket=Limiter.new(Config.Burst,Config.RequestsPerSecond,now),lastId=0,lastReply=0,reported=0}; sessions[player]=session end
 	local allowed = Limiter.Consume(session.bucket,now)
 	local id,character,abilityId,target = ...
 	if typeof(id) ~= "number" or id ~= id or id%1 ~= 0 or id<1 or id>Config.MaxRequestId then return false,"Malformed" end
@@ -149,6 +150,15 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local aim: Vector3? = nil
 	local function result(ok: boolean,reason: string): (boolean,string)
 		local match=Teams.GetState()
+		if match and match.phase == "InProgress" and allowed and id > session.reported
+			and reason ~= "Malformed" and typeof(abilityId) == "string" and #abilityId <= 32
+			and player.Character == character and Teams.IsParticipant(player) then
+			local hero = Heroes.Heroes[tostring(player:GetAttribute("HeroId"))]
+			if hero and table.find(hero.Abilities,abilityId) then
+				session.reported = id
+				CombatMetrics.cast(player.UserId, match.roundId, now, abilityId, ok, reason)
+			end
+		end
 		local direction: Vector3? = nil
 		if ok and reason ~= "Cancelled" and aim and castRoot and startFrame
 			and player.Character == character and castRoot:IsDescendantOf(character) and not castRoot.Anchored then
@@ -186,7 +196,12 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local instance=character :: Instance
 	if not instance:IsA("Model") or instance~=player.Character then return result(false,"Malformed") end
 	local model=instance :: Model
-	if model:GetAttribute("Arena") and typeof(target)=="Instance" and target:IsA("Model") and target~=model and (target:GetAttribute("ArenaShield") or 0)>now then return result(false,"Target") end
+	if model:GetAttribute("Arena") and typeof(target)=="Instance" then
+		local selected = target :: Instance
+		if selected:IsA("Model") and selected~=model and ((selected:GetAttribute("ArenaShield") or 0) :: number)>now then
+			return result(false,"Target")
+		end
+	end
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
 	local rejection=castRejection(model,tostring(player:GetAttribute("HeroId")),Progression.Get(player),abilityId,now)
 	if rejection then return result(false,rejection) end
@@ -293,6 +308,9 @@ local function watchCooldowns(player: Player)
 			end
 		end
 		local function changed(name: string)
+			if CombatMetrics.forms[name] and player.Character == model then
+				CombatMetrics.form(player.UserId, model:GetAttribute("RoundId") :: number?, name, model:GetAttribute(name))
+			end
 			if name:sub(1,6)~="Ready_" then return end
 			local id=name:sub(7)
 			local finish=model:GetAttribute(name)
@@ -319,6 +337,7 @@ local function watchCooldowns(player: Player)
 end
 function Ability.Start()
 	if started then return end; started=true
+	CombatMetrics.configure(Config.Abilities, require(Shared.Config.ItemConfig))
 	Players.PlayerAdded:Connect(watchCooldowns)
 	for _,p in Players:GetPlayers() do watchCooldowns(p) end
 	Naruto.Start(); Naruto.Visual.Event:Connect(sendAll)

@@ -30,12 +30,12 @@ local function part(parent,name,size,tint,alpha,shape)
  p.Parent=parent
  return p
 end
-function E.avatar(m,form)
+function E.avatar(m:Model,form:number)
  local old=m:FindFirstChild("ItachiAvatar")
  if old and old:GetAttribute("Stage")==form then return end
  if old then old:Destroy() end
  local root=m:FindFirstChild("HumanoidRootPart")
- if not root or form==0 then return end
+ if not root or not root:IsA("BasePart") or form==0 then return end
  local folder=Instance.new("Folder");folder.Name="ItachiAvatar";folder:SetAttribute("Stage",form)
  local function attach(p,joint,offset)
   p:SetAttribute("SusanooVisualForm",2);p:SetAttribute("SusanooJoint",joint);p:SetAttribute("CosmeticOffset",offset)

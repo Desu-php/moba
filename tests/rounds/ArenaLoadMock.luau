@@ -4,6 +4,8 @@
 local A = require("../src/shared/Game/ArenaRules")
 local L = require("../src/shared/Game/ArenaLoot")
 local Items = require("../src/shared/Config/ItemConfig")
+local combat = require("../src/server/Services/CombatMetrics")
+combat.configure({},Items)
 local Gear = require("../src/shared/Game/EquipmentRules")
 local function require(module) return assert(module) end
 local function noop() end
@@ -70,7 +72,7 @@ local game={Players=players,ServerStorage=object("ServerStorage"),HttpService={J
 	ReplicatedStorage={Shared={Config={ItemConfig=Items,MapConfig={Origin=Vector3.zero}},
 		Game={ArenaRules=A,ArenaLoot=L,EquipmentRules=Gear}}}}
 function game:GetService(name) return assert(self[name]) end
-local script={Parent={}}
+local script={Parent={CombatMetrics=combat}}
 script.Parent.ArenaLootService=(function()
 -- MODULE ArenaLootService
 end)()
@@ -91,6 +93,10 @@ local function round(epoch,size,training)
 	math.randomseed(701)
 	local start=now
 	local match={startedAt=start,roundId=epoch,phase="InProgress"}
+	local totals={}
+	combat.begin(epoch,"Arena",start,function(id,key,value)
+		totals[key]=(totals[key] or 0)+value
+	end)
 	local models={}
 	local idle=origin+Vector3.xAxis*(A.radius(size)*.97)
 	workspace:SetAttribute("TrainingSize",if training then size else nil)
@@ -179,6 +185,12 @@ local function round(epoch,size,training)
 		end
 	end
 	Arena.finish(match)
+	combat.finish(epoch,1)
+	assert(totals.ZoneDamage>0)
+	if not training then
+		assert(totals.Scroll==1 and totals.Loot>=2 and totals.LootDrop==1)
+		assert(totals.TierSeconds>500)
+	end
 	assert(match.winner==A.team(uid(killer)) and match.finishedAt==start+A.Duration)
 	local rows=Arena.standings()
 	assert(#rows==size and rows[1].k==1 and rows[size].d==1)

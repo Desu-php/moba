@@ -168,17 +168,17 @@ function UI.mount(state:Instance)
   clock.TextColor3=if secs<=60 then red else View.Text
   local due=(state:GetAttribute("ScrollAt") :: number?) or now
   local kind=state:GetAttribute("ScrollType") :: number?
-  local respawn=me:GetAttribute("RespawnAt")
+  local respawn=me:GetAttribute("RespawnAt") :: number?
   local m=me.Character
   local hp=m and m:FindFirstChildOfClass("Humanoid")
   hpBar.Size=UDim2.fromOffset(if hp and hp.MaxHealth>0 then 152*hp.Health/hp.MaxHealth else 0,3)
-  manaBar.Size=UDim2.fromOffset(if m then 152*(m:GetAttribute("Mana") or 0)/math.max(1,m:GetAttribute("MaxMana") or 1) else 0,3)
-  local buff=m and m:GetAttribute("ArenaBuff")
+  manaBar.Size=UDim2.fromOffset(if m then 152*((m:GetAttribute("Mana") :: number?) or 0)/math.max(1,(m:GetAttribute("MaxMana") :: number?) or 1) else 0,3)
+  local buff=m and m:GetAttribute("ArenaBuff") :: number?
   local t=(state:GetAttribute("NoticeAt") :: number?) or 0
   I18n.set(hint, if respawn then "Возрождение через "..math.max(0,math.ceil(respawn-now))
    elseif m and A.outside(m,left,0,0) then "Камуи вне круга! Вернись на арену."
-   elseif m and now-(m:GetAttribute("ArenaRefreshAt") or -math.huge)<2 then "Перезарядка техник сброшена"
-   elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
+   elseif m and now-((m:GetAttribute("ArenaRefreshAt") :: number?) or -math.huge)<2 then "Перезарядка техник сброшена"
+   elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil(((m:GetAttribute("ArenaBuffUntil") :: number?) or 0)-now)).." с"
    elseif kind and state:GetAttribute("ScrollPosition") then "Свиток  ·  "..A.Scrolls[kind]..(if due>now then " через "..math.ceil(due-now).." с" else " доступен")
    elseif left>A.Duration-7 then "Ур. 30   ·   Побеждает лучший по убийствам"
    elseif left>A.Duration-13 then "КД −50%  ·  Чакра −70%  ·  Глаза бесплатно"

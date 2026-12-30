@@ -6,7 +6,7 @@ local Memory = game:GetService("MemoryStoreService")
 local Run = game:GetService("RunService")
 local Players = game:GetService("Players")
 local Config = require(game.ReplicatedStorage.Shared.Config.RoundConfig)
-local Directory = {}
+local Directory = {window=Config.ReconnectSeconds}
 local studio = Run:IsStudio()
 local routes = if studio then nil else Memory:GetHashMap("RoundReturn/v1/"..game.PlaceId)
 local match = Http:GenerateGUID(false)
@@ -22,21 +22,27 @@ local function update(ticket: Ticket, remove: boolean)
 	local map = routes
 	if not map or ticket.server == "" then return end
 	task.spawn(function()
-		for retry = 1, 3 do
+		local delay = 1
+		for retry = 1, 11 do
+			local left = ticket.expires - workspace:GetServerTimeNow()
+			if left <= 0 or (not remove and seats[ticket.user] ~= ticket) then return end
 			local ok = pcall(function()
 				map:UpdateAsync(tostring(ticket.user), function(old: any): any
 					if remove then
 						if not old or old.nonce ~= ticket.nonce then return nil end
 						return {expires=0}
 					end
-					if seats[ticket.user] ~= ticket or (old and old.expires >= ticket.expires) then return nil end
+					if seats[ticket.user] ~= ticket or ticket.expires <= workspace:GetServerTimeNow()
+						or (old and old.expires >= ticket.expires) then return nil end
 					return ticket
-				end, if remove then 1 else Config.ReconnectSeconds)
+				end, if remove then 1 else math.clamp(math.ceil(left),1,Config.ReconnectSeconds))
 			end)
 			if ok then return end
-			task.wait(retry)
+			if retry == 1 then warn("[Rounds] Rejoin directory temporarily unavailable") end
+			if left <= 1 then return end
+			task.wait(math.min(delay,left-1))
+			delay = math.min(8,delay*2)
 		end
-		warn("[Rounds] Rejoin directory temporarily unavailable")
 	end)
 end
 
@@ -78,12 +84,18 @@ function Directory.accepts(player: Player, epoch: number, now: number): boolean
 		and typeof(data) == "table" and data.match == match and data.epoch == epoch and data.nonce == seat.nonce
 end
 
-function Directory.lookup(player: Player): Ticket?
+export type LookupStatus = "Found" | "Missing" | "Expired" | "Unavailable"
+function Directory.lookup(player: Player): (Ticket?, LookupStatus)
 	local map = routes
-	if not map or player.Parent ~= Players then return nil end
+	if not map or player.Parent ~= Players then return nil,"Missing" end
 	local ok, value = pcall(function() return map:GetAsync(tostring(player.UserId)) end)
-	if ok and value and value.user == player.UserId and value.expires > workspace:GetServerTimeNow() then return value end
-	return nil
+	if not ok then return nil,"Unavailable" end
+	if typeof(value) ~= "table" or typeof(value.expires) ~= "number" then return nil,"Missing" end
+	if value.expires <= workspace:GetServerTimeNow() then return nil,"Expired" end
+	if value.user ~= player.UserId or typeof(value.server) ~= "string" or value.server == ""
+		or typeof(value.match) ~= "string" or typeof(value.epoch) ~= "number" or typeof(value.nonce) ~= "string"
+		or (value.mode ~= "Arena" and value.mode ~= "SingleLane") then return nil,"Missing" end
+	return value,"Found"
 end
 
 return Directory

@@ -23,7 +23,8 @@ end
 
 function TreeRun.jump(s: State)
 	if s.failed then
-		for k,v in TreeRun.new() do (s :: any)[k] = v end
+		local initial = TreeRun.new() :: {[string]: number | boolean}
+		for k,v in initial do (s :: any)[k] = v end
 	end
 	s.started = true
 	s.request = s.time

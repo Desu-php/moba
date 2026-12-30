@@ -12,6 +12,8 @@ local build=loadModule("../src/shared/Game/ShopSuggestions").build("Madara","sus
 local config=Shared.Config.ProgressionConfig
 local rules=Shared.Game.ProgressionRules.configure(config,Shared.Config.ItemConfig.Items)
 local minions=Shared.Config.MinionConfig
+local combat=services.CombatMetrics
+combat.configure({},Shared.Config.ItemConfig)
 local life={Died=Instance.new("BindableEvent"), SummonKilled=Instance.new("BindableEvent"),ResetHistory=function() end}
 services.CombatLifeService=life
 services.TeamService.IsNeutral=function(m) return m:GetAttribute("CampTier")~=nil end
@@ -52,6 +54,12 @@ for _,size in {1,5} do
 	local start=now
 	active.phase="InProgress"
 	active.startedAt=start
+	local totals={}
+	combat.begin(active.roundId,"SingleLane",start,function(id,key,value,code)
+		if id~=1 then return end
+		local name=key..(code or "")
+		totals[name]=(totals[name] or 0)+value
+	end)
 	notices=0
 	local request=1
 	assert(Shop.HandleRequest(hero,request,"ChakraPaper",active.roundId))
@@ -111,6 +119,11 @@ for _,size in {1,5} do
 	reward.Update(now+20)
 	assert(Economy.GetGold(hero)==balance and not Shop.HandleRequest(hero,request+1,"IronBlade",active.roundId))
 	local old=active.roundId
+	combat.finish(old,1)
+	assert(totals.FirstBuyChakraPaper==0 and totals.ItemBuyChakraPaper==1)
+	assert(totals.GoldSpent==spent and totals.GoldEarned==balance+spent-100)
+	assert(totals.BuildMatchMadara_sustain==1 and totals.LastHits==math.ceil(hit/size))
+	assert((totals.BossKills or 0)==(if size==5 then 1 else 0))
 	active.roundId+=1
 	reward.Reset()
 	Progression.ResetMatch()

@@ -1,5 +1,6 @@
 --!strict
 local Metrics=require(script.Parent.SimulationMetrics)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Training = require(game:GetService("ReplicatedStorage").Shared.Game.TrainingRules)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Players = game:GetService("Players")
@@ -63,8 +64,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
   Rules.shareLane(plan,minion.Gold,if Mode.Layout().id=="Classic" then Config.ClassicShare else Config.SingleLaneShare)
  end
  local arena=Mode.Layout().id=="Arena"
+ local final=false
  if arena then
-  if event.kind~="Hero" or not event.victimUserId or event.at>=state.startedAt+require(Shared.Game.ArenaRules).Duration then return end
+  local arenaRules=require(Shared.Game.ArenaRules)
+  if event.kind~="Hero" or not event.victimUserId or event.at>=state.startedAt+arenaRules.Duration then return end
+  final=event.at>=state.startedAt+arenaRules.Duration-arenaRules.Final
   require(script.Parent.ArenaService).death(event,plan,recipients)
  elseif event.kind=="Hero" and event.victimUserId then
   -- PlayerRemoving may have taken the snapshot in the same frame as
@@ -75,6 +79,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
   end
  end
  local killer = event.killer
+ if event.kind=="Hero" and event.victimUserId and recipients[event.victimUserId] then
+  CombatMetrics.death(event.victimUserId,event.at,final)
+ elseif event.kind=="Minion" and event.minionType=="Guard" then
+  CombatMetrics.objective(state.roundId,"Guard",event.at)
+ end
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then
   local attacker = if killer.userId then recipients[killer.userId] else nil
   local victim = if event.victimUserId then recipients[event.victimUserId] else nil
@@ -96,6 +105,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    local teamId=if bots then bots.grant(id,grant) else nil
    if teamId and grant.Kills>0 then teamKills[teamId]=(teamKills[teamId] or 0)+grant.Kills end
    continue
+  end
+  if event.kind=="Hero" and event.victimUserId and (grant.Kills>0 or grant.Assists>0) then
+   CombatMetrics.takedown(id,event.victimUserId,event.at,grant.Kills>0,final)
+  elseif grant.MinionKills>0 and event.minionType~="Guard" then
+   CombatMetrics.lastHit(id,event.model:GetAttribute("CampTier") :: number?)
   end
   if not arena and grant.XP > 0 then Progression.AddXP(player, grant.XP) end
   if not arena and grant.Gold > 0 then

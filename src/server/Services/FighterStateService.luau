@@ -64,7 +64,7 @@ local function effectiveSpeed(model: Model,speed: number): number
   elseif ((model:GetAttribute("SmokeUntil") or 0) :: number)>gearNow then 1.3
   elseif ((model:GetAttribute("MarchUntil") or 0) :: number)>gearNow then 1.25 else 1
  speed*=sprint
- if model:GetAttribute("ArenaBuff")==2 and (model:GetAttribute("ArenaBuffUntil") or 0)>now then speed*=1.2 end
+ if model:GetAttribute("ArenaBuff")==2 and ((model:GetAttribute("ArenaBuffUntil") or 0) :: number)>now then speed*=1.2 end
  if math.max((model:GetAttribute("PulseUntil") or 0) :: number,(model:GetAttribute("BlinkSlowUntil") or 0) :: number)>gearNow then speed*=.65 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
@@ -379,7 +379,7 @@ local function applyStun(fighter: Fighter, duration: number, interrupt: boolean)
 	local now = Workspace:GetServerTimeNow()
 	if fighter.character:GetAttribute("Arena") and duration>0 then
 		local m=fighter.character
-		if (m:GetAttribute("ArenaShield") or 0)>now then return end
+		if ((m:GetAttribute("ArenaShield") or 0) :: number)>now then return end
 		local record=controls[m]
 		if not record or now-record.last>=5 then record={last=now,count=0};controls[m]=record end
 		if record.count>=3 then return end
@@ -540,5 +540,11 @@ function FighterStateService.Start()
 	Players.PlayerRemoving:Connect(function(player) task.defer(releasePlayer, player) end)
 	for _, player in Players:GetPlayers() do bindPlayer(player) end
 end
+
+function FighterStateService.Illusion(target: Model, now: number)
+	local fighter = FighterStateService.GetOrCreate(target)
+	if fighter then FighterStateService.Sleep(fighter,now,3,true) end
+end
+Equipment.bindCombat(FighterStateService.RefreshWalkSpeed, FighterStateService.Illusion)
 
 return FighterStateService

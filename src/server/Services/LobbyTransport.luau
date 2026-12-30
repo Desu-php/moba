@@ -5,12 +5,19 @@ local Teleport = game:GetService("TeleportService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.GameModeConfig)
 local readTicket = require(Shared.Game.LobbyTicket)
-local Transport = {}
+local Transport = {
+	observe = function(_p:Player, _key:string, _value:any?) end,
+	pack = nil :: (({Player},any)->any)?,
+}
 
 function Transport.arrival(player: Player): (string?, number?, number?, string?, {number}?)
 	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then return nil, nil, nil, nil, nil end
 	local join = player:GetJoinData()
 	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then return nil, nil, nil, nil, nil end
+	local data: any = join.TeleportData
+	if typeof(data) == "table" and typeof(data.expires) == "number" and data.expires <= workspace:GetServerTimeNow() then
+		return nil, nil, nil, nil, nil
+	end
 	local mode, count, training, users = readTicket(join.TeleportData, player.UserId, Config.TeamCapacity * #Config.Teams)
 	-- The routing ID is shared across all source servers. The per-request
 	-- failure token below is unique to each local TeleportAsync call.
@@ -40,7 +47,10 @@ local function fail(player: Player, ticket: string)
 	local transfer = pending[player]
 	if not transfer or transfer.ticket ~= ticket then return end
 	clear(player)
-	if player.Parent == Players then transfer.failed(player) end
+	if player.Parent == Players then
+		Transport.observe(player,"TransferFailed",nil)
+		transfer.failed(player)
+	end
 end
 
 Players.PlayerRemoving:Connect(clear)
@@ -66,6 +76,15 @@ local function send(group: {Player}, failed: Failure, configure: (TeleportOption
 		local ok, message = pcall(function()
 			local options = Instance.new("TeleportOptions")
 			configure(options, ticket, users)
+			local pack=Transport.pack
+			if pack then
+				-- A metrics failure or oversized payload must not abort the transfer.
+				pcall(function()
+					local data:any=options:GetTeleportData()
+					data.traces=pack(players,data)
+					if #Http:JSONEncode(data)<=3500 then options:SetTeleportData(data) end
+				end)
+			end
 			Teleport:TeleportAsync(game.PlaceId, players, options)
 		end)
 		if not ok then
@@ -75,11 +94,11 @@ local function send(group: {Player}, failed: Failure, configure: (TeleportOption
 	end)
 end
 
-function Transport.depart(mode: string, group: {Player}, failed: Failure, users: {number}?, reservationId: string?, trainingSize: number?)
+function Transport.depart(mode: string, group: {Player}, failed: Failure, users: {number}?, reservationId: string?, trainingSize: number?, expires: number?)
 	send(group, failed, function(options, ticket, localUsers)
 		-- Keep the private routing ID out of client-visible teleport data.
 		options.ReservedServerId = reservationId or Http:GenerateGUID(false)
-		options:SetTeleportData({ticket = ticket, mode = mode, users = users or localUsers, training = trainingSize})
+		options:SetTeleportData({ticket = ticket, mode = mode, users = users or localUsers, training = trainingSize, expires = expires})
 	end)
 end
 

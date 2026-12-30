@@ -8,6 +8,10 @@ local Profile = {}
 local VERSION = 2
 local HISTORY = 12
 local RECEIPTS = 128
+-- A relay can surface an unobserved older result after the hot receipt window
+-- has rolled. Preserve exact IDs across at least a six-hour relay lifetime,
+-- even at the minimum eligible match duration of 45 s (480 games).
+local RETIRED = 512
 local counters = {"games","wins","kills","deaths","assists"}
 type Totals = {games:number, wins:number, kills:number, deaths:number, assists:number}
 export type Entry = {
@@ -17,6 +21,7 @@ export type Entry = {
 export type Result = {id:string, at:number, mode:string, entry:Entry}
 export type Change = {key:string, hero:string, value:any, at:number}
 export type Batch = {matches:{Result}, changes:{[string]:Change}}
+export type Notice = {event:string, payload:any}
 type Row = {
 	id:string, mode:string, hero:string, won:boolean, draw:boolean, at:number,
 	kills:number, deaths:number, assists:number, grant:Progress.Grant?,
@@ -24,6 +29,7 @@ type Row = {
 export type Data = {
 	version:number, progress:Progress.State, preferences:any, modes:{[string]:Totals},
 	history:{Row}, receipts:{[string]:number}, through:number, stamps:{[string]:number},
+	pending:Batch?, retired:{[string]:number}, sealed:number,
 }
 
 local function counts():Totals
@@ -47,11 +53,13 @@ end
 function Profile.migrate(raw:any):Data
 	if raw==nil then
 		return {version=VERSION,progress=Progress.new(),preferences=Preferences.new(),
-			modes={Arena=counts(),SingleLane=counts()},history={},receipts={},through=0,stamps={}}
+			modes={Arena=counts(),SingleLane=counts()},history={},receipts={},through=0,stamps={},retired={},sealed=0}
 	end
 	assert(type(raw)=="table" and (raw.version==1 or raw.version==VERSION),"Unknown profile version")
 	local p:any=copy(raw)
 	if p.version==1 then
+		assert(p.accountXP~=nil or p.coins~=nil or p.mastery~=nil or p.modes~=nil
+			or p.preferences~=nil,"Unrecognized v1 profile")
 		local progress=Progress.new()
 		progress.xp=count(p.accountXP or 0)
 		progress.coins=count(p.coins or 0)
@@ -70,7 +78,25 @@ function Profile.migrate(raw:any):Data
 		p.version=VERSION
 	end
 	assert(type(p.history)=="table" and type(p.receipts)=="table" and type(p.stamps)=="table","Invalid account ledger")
-	count(p.through)
+	assert(p.pending==nil or (type(p.pending)=="table" and type(p.pending.matches)=="table"
+		and type(p.pending.changes)=="table"),"Invalid pending operations")
+	-- Legacy profiles have no exact IDs below their original watermark.
+	if p.retired==nil and p.sealed==nil then p.retired,p.sealed={},p.through end
+	assert(type(p.retired)=="table" and count(p.sealed)<=count(p.through),"Invalid receipt window")
+	local latestArchived=p.sealed
+	for _,window in {p.receipts,p.retired} do
+		for id,at in window do
+			assert(type(id)=="string","Invalid result identity")
+			count(at)
+			if window==p.retired then latestArchived=math.max(latestArchived,at) end
+		end
+	end
+	-- A legacy v2 writer during a rolling restart can move through without
+	-- retaining the corresponding IDs. Do not reopen its duplicate window.
+	if p.through>latestArchived then p.retired,p.sealed={},p.through end
+	for key,at in p.stamps do
+		assert(type(key)=="string" and type(at)=="number" and at>=0 and at<math.huge,"Invalid edit timestamp")
+	end
 	for _, mode in {"SingleLane","Arena"} do
 		for _,k in counters do count(p.modes[mode][k]) end
 	end
@@ -80,14 +106,20 @@ function Profile.migrate(raw:any):Data
 	count(a.latestDay)
 	assert(type(a.equipped)=="string" and type(a.purchased)=="table" and type(a.days)=="table"
 		and type(a.achievements)=="table" and type(a.mastery)=="table","Invalid progression")
+	for _,xp in a.mastery do count(xp) end
+	for _,value in a.achievements do count(value) end
+	for _,day in a.days do
+		assert(type(day.heroes)=="table" and type(day.values)=="table","Invalid daily progress")
+		for _,value in day.values do count(value) end
+	end
 	p.preferences=Preferences.migrate(p.preferences)
 	return p
 end
 
-local function accept(p:Data,r:Result):boolean
+local function accept(p:Data,r:Result):Progress.Grant?
 	local e=r.entry
-	if p.receipts[r.id] or r.at<=p.through or r.id=="" or not e.eligible or not Heroes[e.hero]
-		or (r.mode~="Arena" and r.mode~="SingleLane") then return false end
+	if p.receipts[r.id] or p.retired[r.id] or r.at<=p.sealed or r.id=="" or not e.eligible or not Heroes[e.hero]
+		or (r.mode~="Arena" and r.mode~="SingleLane") then return nil end
 	local g=Progress.grant(p.progress,{
 		hero=e.hero,mode=r.mode,at=r.at,won=e.won,eligible=e.eligible,
 		assists=e.assists,damage=e.damage,objectives=e.objectives,defense=e.defense,distinct=e.distinct,
@@ -106,11 +138,21 @@ local function accept(p:Data,r:Result):boolean
 	local n,oldest=0,math.huge
 	for _,at in p.receipts do n+=1; oldest=math.min(oldest,at) end
 	if n>RECEIPTS then
-		-- The watermark still rejects replays after the UI and ID windows roll off.
-		p.through=oldest
-		for id,at in p.receipts do if at<=oldest then p.receipts[id]=nil end end
+		p.through=math.max(p.through,oldest)
+		for id,at in p.receipts do
+			if at<=oldest then p.retired[id],p.receipts[id]=at,nil end
+		end
+		n,oldest=0,math.huge
+		for _,at in p.retired do n+=1;oldest=math.min(oldest,at) end
+		while n>RETIRED do
+			p.sealed=oldest
+			oldest=math.huge
+			for id,at in p.retired do
+				if at<=p.sealed then p.retired[id]=nil;n-=1 else oldest=math.min(oldest,at) end
+			end
+		end
 	end
-	return true
+	return g
 end
 
 function Profile.slot(key:string,hero:string):string
@@ -119,13 +161,66 @@ function Profile.slot(key:string,hero:string):string
 	return key.."/"..hero
 end
 
-function Profile.apply(raw:any, batch:Batch):Data
+-- Deltas live under the same key as their receipts. A retry on another server
+-- must retain the original result and UTC date, even if a new round has begun.
+function Profile.merge(first:Batch?,second:Batch?,owner:number):Batch
+	local out:Batch={matches={},changes={}}
+	local known:{[string]:boolean}={}
+	local function append(batch:Batch?)
+		if not batch then return end
+		for _,r in batch.matches do
+			assert(r.entry.userId==owner and r.entry.eligible and Heroes[r.entry.hero] and r.id~=""
+				and (r.mode=="SingleLane" or r.mode=="Arena"),"Invalid queued match")
+			count(r.at)
+			if not known[r.id] then
+				known[r.id]=true
+				table.insert(out.matches,r)
+			end
+		end
+		for slot,c in batch.changes do
+			local prev=out.changes[slot]
+			if not prev or prev.at<c.at then out.changes[slot]=c end
+		end
+	end
+	append(first)
+	append(second)
+	table.sort(out.matches,function(a:Result,b:Result) return a.at<b.at or (a.at==b.at and a.id<b.id) end)
+	return out
+end
+
+function Profile.stage(raw:any,batch:Batch,owner:number):Data
 	local p=Profile.migrate(raw)
-	for _,r in batch.matches do accept(p,r) end
+	p.pending=Profile.merge(p.pending,batch,owner)
+	return p
+end
+
+local function settle(p:Data,batch:Batch,notices:{Notice}?)
+	for _,r in batch.matches do
+		local hero=r.entry.hero
+		local before=if notices then Progress.totals(p.progress,hero) else nil
+		local grant=accept(p,r)
+		if notices then
+			if grant then
+				local daily,achievements=Progress.rewards(grant)
+				table.insert(notices,{event="Saved",payload={id=r.id,mode=r.mode,hero=hero,grant=grant,
+					before=before,after=Progress.totals(p.progress,hero),daily=daily,
+					achievements=achievements,cosmetics=#grant.milestones}})
+			else
+				table.insert(notices,{event="Duplicate",payload={id=r.id,mode=r.mode}})
+			end
+		end
+	end
 	for slot,c in batch.changes do
 		if (p.stamps[slot] or 0)>=c.at then continue end
 		if c.key=="Equip" then
-			if not Progress.equip(p.progress,c.value) then continue end
+			-- Stamp even a rejected purchase. An old request that lost the race
+			-- for the final tokens must never charge a later balance on retry.
+			local balance=p.progress.coins
+			if Progress.equip(p.progress,c.value) and notices then
+				local spent=balance-p.progress.coins
+				table.insert(notices,{event="Cosmetic",payload={seal=c.value,spent=spent,
+					balance=p.progress.coins,paid=spent>0}})
+			end
 		elseif c.key=="Layout" then
 			-- The validated layout is replaced as a unit, including resets.
 			p.preferences.loadouts[c.hero]=copy(c.value)
@@ -134,6 +229,18 @@ function Profile.apply(raw:any, batch:Batch):Data
 		end
 		p.stamps[slot]=c.at
 	end
+end
+
+function Profile.commit(raw:any,batch:Batch,owner:number,notices:{Notice}):Data
+	local p=Profile.stage(raw,batch,owner)
+	settle(p,p.pending :: Batch,notices)
+	p.pending=nil
+	return p
+end
+
+function Profile.apply(raw:any, batch:Batch):Data
+	local p=Profile.migrate(raw)
+	settle(p,batch,nil)
 	return p
 end
 

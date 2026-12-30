@@ -125,8 +125,8 @@ function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, d
   local function at(t: number): Vector3
    local angle=base+t*3
    local r=radius*(1.05+1.55*t^1.2)-lane*radius*.23*width(t)
-   return plane:PointToWorldSpace(Vector3.new(math.cos(angle)*r,math.sin(angle)*r,
-    math.sin(t*math.pi)*radius*(if arm%2==0 then .45 else -.3)+lane*radius*.05))
+   return (plane:PointToWorldSpace(Vector3.new(math.cos(angle)*r,math.sin(angle)*r,
+    math.sin(t*math.pi)*radius*(if arm%2==0 then .45 else -.3)+lane*radius*.05)))
   end
   for i,p in stream do
    local t=(i-.5)/count

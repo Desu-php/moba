@@ -71,8 +71,8 @@ print(string.format("[MinionVisualTests] PASS %d invariant checks; 3 x %d cleanu
 repeat
 	Body.ensureBase(workspace:GetServerTimeNow())
 	task.wait(.1)
-until game.ReplicatedStorage.NpcSkins:FindFirstChild("BaseShinobi")
-local player = game.Players:GetPlayers()[1]
+until game:GetService("ReplicatedStorage"):WaitForChild("NpcSkins"):FindFirstChild("BaseShinobi")
+local player = game:GetService("Players"):GetPlayers()[1]
 if player and player.Character then player.Character:PivotTo(CFrame.new(0,4,-45)) end
 while true do
 	for step = 1, 40 do

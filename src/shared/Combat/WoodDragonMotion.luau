@@ -38,8 +38,8 @@ end
 
 -- Anchor the cycle at each speed change so the client skin and server hurtboxes stay in phase.
 function Motion.phase(model: Model, now: number): number
-	local start = model:GetAttribute("DragonStrideAt") or now
-	local phase = model:GetAttribute("DragonStridePhase") or 0
+	local start = (model:GetAttribute("DragonStrideAt") :: number?) or now
+	local phase = (model:GetAttribute("DragonStridePhase") :: number?) or 0
 	return (phase + (now - start) * (if model:GetAttribute("SummonMoving") then .83 else .19)) % 1
 end
 

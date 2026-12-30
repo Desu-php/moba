@@ -17,6 +17,7 @@ local shared={
 		CombatState=require("../src/shared/Combat/CombatState")},
 }
 local services={MinionSlots=require("../src/server/Services/MinionSlots")}
+services.CombatMetrics=require("../src/server/Services/CombatMetrics")
 local function noop() end
 local function yes() return true end
 local function no() return false end
@@ -345,6 +346,10 @@ ai.Reset()
 assert(ai.GetCount()==0)
 
 -- A truly immobilized body must still emit the configured diagnostics.
+local recovery={}
+services.CombatMetrics.begin(9,"SingleLane",0,function(_,key,value,reason)
+	if key=="LaneRecovery" then recovery[reason]=value end
+end)
 local trapped=actor("Minion","Blue",vec(-12,0,0))
 trapped.PrimaryPart.Anchored=true
 visible={actor("Hero","Red",zero)}
@@ -356,6 +361,8 @@ for _,message in warnings do
 	assert(message:find("id=1 pos=(-12.0,0.0,0.0) goalGap=7.60 target=Hero distance=12.00 slot=4.40 anchored=true",1,true))
 end
 assert(not trapped.Parent and ai.GetCount()==0)
+services.CombatMetrics.finish(9,1)
+assert(recovery.Attempt==3 and recovery.Despawn==1 and not recovery.Moved)
 print("PASS Valley: immobilized test unit preserved three recovery warnings and the final despawn")
 
 -- GuySenpu stuns a minion before applying a 35% slow. On a freshly spawned
@@ -370,9 +377,12 @@ do
 	function methods:AddTag(k) self.attr[k]=true end
 	function methods:RemoveTag(k) self.attr[k]=nil end
 	methods.Fire=noop
+	local refresh,reflect
+	services.EquipmentEffects={bindCombat=function(speed,illusion) refresh,reflect=speed,illusion end}
 	local fighters=(function()
 -- LOAD FighterStateService
 	end)()
+	assert(refresh==fighters.RefreshWalkSpeed and reflect==fighters.Illusion)
 	for _,kind in {"Melee","Ranged"} do
 		now=0
 		local body=actor("Minion","Blue",vec(-63.1,36,-4.4))

@@ -6,7 +6,7 @@ local Run = game:GetService("RunService")
 local View = require(script.Parent.MobaHUDView)
 local Village = require(script.Parent.LobbyVillage)
 local Config = require(RS.Shared.Config.VillageLobby)
-local Lobby = {}
+local Lobby = {observe=function(_key:string,_value:any?,_epoch:any?) end}
 local cream = Color3.fromRGB(255,240,204)
 local v, size, scale = Vector3.new, UDim2.fromOffset, UDim2.fromScale
 local center = Vector2.new(.5,.5)
@@ -338,6 +338,7 @@ function Lobby.Start()
 		if next(seals) then occupancy = lobby.AttributeChanged:Connect(updateSeat) end
 		fadeTrees = Village.build(folder,Config.Origin)
 		folder.Parent = workspace
+		Lobby.observe("Village",nil,nil)
 		Run:BindToRenderStep("VillageBanners",Enum.RenderPriority.Camera.Value+2,placeSigns)
 	end
 	player:GetAttributeChangedSignal("InVillage"):Connect(show)

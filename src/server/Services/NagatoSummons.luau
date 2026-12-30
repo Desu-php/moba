@@ -177,7 +177,9 @@ local function dragon(c:any,pet:Pet,first:Model,point:Vector3)
 			if delta.Magnitude>.01 then
 				local nextPos=pos+delta.Unit*math.min(step,delta.Magnitude)
 				-- Sample the roof ahead and under the head before descending past a wall.
-				local skip:{Instance}={spirit.Parent,c.source}
+				local parent = spirit.Parent
+				if not parent then break end
+				local skip:{Instance}={parent,c.source}
 				if target then table.insert(skip,target) end
 				params.FilterDescendantsInstances=skip
 				local flat=delta*Vector3.new(1,0,1)

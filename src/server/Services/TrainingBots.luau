@@ -118,7 +118,7 @@ function Bots.character(id: number): Model?
 	return if b then b.model else nil
 end
 
-function Bots.results()
+function Bots.results(): {{id:number,name:string,hero:string,teamId:string,profile:any,gold:number}}
 	local rows = {}
 	for id, b in roster do
 		table.insert(rows, {id=id, name=b.model.Name, hero=b.spec.hero, teamId=b.team, profile=b.profile, gold=b.gold})

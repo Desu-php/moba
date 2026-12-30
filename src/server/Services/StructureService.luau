@@ -25,8 +25,8 @@ function Service.Register(model: Model): Structure
 		local towers = lanes[record.lane]
 		if not towers then towers = {}; lanes[record.lane] = towers end
 		table.insert(towers, record)
-		table.sort(towers, function(a, b)
-			return (a.model:GetAttribute("TowerTier") or 1) < (b.model:GetAttribute("TowerTier") or 1)
+		table.sort(towers, function(a: Structure, b: Structure)
+			return ((a.model:GetAttribute("TowerTier") or 1) :: number) < ((b.model:GetAttribute("TowerTier") or 1) :: number)
 		end)
 	end
 	records[model] = record; return record

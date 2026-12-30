@@ -231,7 +231,8 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   if not (Reach.distance(victim,point-r.Position)<=range+1) then return false,"Слишком далеко" end
  end
  if steering then Fire.Steer(s,point,now);return true,"Cast" end
- if id=="Aoda" and not ValleyGround.allows(s.model,point,2) then return false,"Нет места для призыва" end
+ local summon = id=="Aoda"
+ if summon and not ValleyGround.allows(s.model,point,2) then return false,"Нет места для призыва" end
  local teleport:CFrame?=nil;local swapOther:CFrame?=nil
  if id=="Amenotejikara" then
   if secondAmeno and victim then
@@ -261,7 +262,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   s.ready[opening.key]=if noCD then now else now+forestCooldown(s.model,now,opening.cd)
  end
  if not secondAmeno then s.ready[key]=now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown(id,rank))) end
- if id~="Aoda" and Artifact.cast(s.model,id,cost,now,victim) then return true,"Accepted" end
+ if not summon and Artifact.cast(s.model,id,cost,now,victim) then return true,"Accepted" end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)
  if id=="SusanooEnd" then form(s,0,0)
@@ -342,7 +343,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  elseif id=="ChibakuDrop" then
   local points=s.spheres;s.spheres={};s.sphereGoal=nil;emit(s,"ChibakuDrop",r.Position,radius,.9,{points=points})
   later(s,.9,function() local seen={};for _,p in points do inArea(s,p,radius,400+3*agi,nil,seen);emit(s,"ChibakuImpact",p,radius,.6) end end)
- elseif id=="Aoda" then
+ elseif summon then
   local ok=require(script.Parent.SasukeSummonService).Spawn(s.model,player,rank,point,Service.Visual,function()
    return sessions[player]==s and valid(s)
   end)

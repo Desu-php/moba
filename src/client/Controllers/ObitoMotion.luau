@@ -8,7 +8,7 @@ local Motion = {}
 local warmed = false
 local contacts = {7 / 44, 10 / 38, 6 / 32}
 
-function Motion.sample(key: string, progress: number, duration: number, serial: number?, contact: number?)
+function Motion.sample(key: string, progress: number, duration: number, serial: number?, contact: number?): ({[string]:CFrame}?, boolean)
 	if not warmed then warmed = true; task.defer(Wood.preload) end
 	if serial and contact then
 		local index = (serial - 1) % #contacts + 1

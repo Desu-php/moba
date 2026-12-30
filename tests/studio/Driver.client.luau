@@ -28,6 +28,10 @@ end)
 driver.OnClientEvent:Connect(function(sequence: number, mode: string)
 	local sent = 0
 	local playsBefore = animations.GetLogicalPlayCount()
+	local function press()
+		local look = assert(player.Character):GetPivot().LookVector
+		if controller.TryAttack({heading=Vector3.new(look.X,0,look.Z).Unit, mode="Press"}, false) then sent += 1 end
+	end
 	local function raw()
 		local id = controller.NextRequestId()
 		attack:FireServer(id, player.Character)
@@ -46,12 +50,12 @@ driver.OnClientEvent:Connect(function(sequence: number, mode: string)
 		attack:FireServer(id, player.Character)
 	elseif mode == "controller" or mode == "controllerBurst" then
 		for _ = 1, if mode == "controllerBurst" then 20 else 1 do
-			if controller.TryAttack() then sent += 1 end
+			press()
 		end
 	elseif mode == "buffer" then
-		if controller.TryAttack() then sent += 1 end
+		press()
 		task.wait(0.4)
-		if controller.TryAttack() then sent += 1 end
+		press()
 	elseif mode == "vfxCap" then
 		local character = player.Character
 		if character then

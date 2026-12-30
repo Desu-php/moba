@@ -201,3 +201,22 @@ for _ = 1, 3 do
 end
 print("PASS two-village matrix | 3 x 9 reservations, retries and cleanup, simulated seconds", t-100,
 	"CLI ms", (os.clock()-started)*1000)
+
+-- First request has committed but its response is held beyond the lease.
+-- Polling must recover that exact manifest, then ignore the stale success.
+local delayed, makePlayer = server()
+local firstParty={makePlayer(810),makePlayer(820)}
+assert(delayed:joinGroup(firstParty,"Arena",2))
+beforeReply = function()
+	beforeReply = nil
+	poll(delayed,t+14)
+	assert(#calls==0)
+	local committed=records["Arena/2"].batches[1].id
+	poll(delayed,t+15)
+	assert(#calls==1 and calls[1].id==committed)
+end
+poll(delayed,t)
+assert(#calls==1)
+poll(delayed,t+18)
+assert(#calls==1 and #records["Arena/2"].batches==0)
+print("PASS stalled queue poll recovers the same reservation exactly once")

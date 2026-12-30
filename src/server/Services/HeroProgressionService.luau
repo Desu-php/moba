@@ -1,5 +1,6 @@
 --!strict
 local Metrics=require(script.Parent.SimulationMetrics)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
@@ -85,6 +86,7 @@ end
 function Progression.AddXP(player: Player, amount: number): number
  local data = records[player]; if not data or not Economy.IsEligible(player) then return 0 end
  local levels, accepted = Rules.addXP(data, amount)
+ if levels > 0 then CombatMetrics.level(player.UserId,data.Level,levels,workspace:GetServerTimeNow()) end
  if accepted > 0 then
   local match = Teams.GetState()
   Progression.Publish(player,true); Progression.Changed:Fire(player, "XP", levels, if match then match.roundId else nil)

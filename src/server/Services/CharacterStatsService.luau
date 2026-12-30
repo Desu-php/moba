@@ -1,5 +1,6 @@
 --!strict
 local Players = game:GetService("Players")
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
 local Logic = require(Shared.Game.ProgressionRules)
@@ -172,8 +173,14 @@ local function bind(player: Player, model: Model)
   bonusConnections[player]=model:GetAttributeChangedSignal("StrengthBonus"):Connect(function()
    if player.Character==model then Stats.RecalculateStats(player) end
   end)
+  -- Use the existing HUD observer. Spawns and HP rescaling are not healing.
+  local previous, maximum = humanoid.Health, humanoid.MaxHealth
   healthConnections[player] = humanoid.HealthChanged:Connect(function(health)
    if player.Character ~= model then return end
+   if health > previous and previous > 0 and maximum == humanoid.MaxHealth then
+    CombatMetrics.heal(player.UserId, health-previous)
+   end
+   previous, maximum = health, humanoid.MaxHealth
    local folder = Progression.GetFolder(player); if folder then folder:SetAttribute("CurrentHealth", health) end
   end)
   -- Stats may be applied while the lobby still locks the character's movement.
@@ -181,6 +188,7 @@ local function bind(player: Player, model: Model)
    if player.Character == model then Fighters.RefreshWalkSpeed(model) end
   end)
   Stats.RecalculateStats(player, true)
+  previous, maximum = humanoid.Health, humanoid.MaxHealth
  end)
 end
 function Stats.Start()

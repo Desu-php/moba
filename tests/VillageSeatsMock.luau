@@ -46,7 +46,7 @@ local Instance = {new=function(class)
 end}
 local loadModule = require
 local function require(m) return if m=="./MatchSizes" then shared.Config.MatchSizes else assert(m) end
-local script = {Parent={RejoinDirectory={},LobbyTransport={arrival=function() return nil end}}}
+local script = {Parent={RejoinDirectory={window=60},LobbyTransport={arrival=function() return nil end}}}
 shared.Config.VillageLobby = (function()
 -- MODULE VillageLobby
 end)()

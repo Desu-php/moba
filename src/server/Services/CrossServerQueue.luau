@@ -9,13 +9,14 @@ local Matchmaking = require(Shared.Game.Matchmaking)
 
 type Pool = {
 	mode: string, size: number, key: string, nextPoll: number, busy: boolean, errors: number,
+	generation: number, timeout: number,
 	cancelled: {[string]: number}, state: Matchmaking.State?,
 }
 type Search = {members: {Player}, request: Matchmaking.Request, pool: Pool, order: number, count: number, status: string?}
 type MatchCallback = (string, {Player}, {number}, string) -> ()
 type UpdateCallback = (Player, number, string?) -> ()
 type Validator = ({Player}) -> boolean
-local Queue = {}
+local Queue = {observe=function(_p:Player, _key:string, _value:any?) end}
 
 local function guid(): string
 	return Http:GenerateGUID(false)
@@ -94,7 +95,8 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 		end
 		for _, member in members do self:leave(member) end
 		if not pools[key] then
-			pools[key] = {key = key, mode = mode, size = size, cancelled = {}, busy = false, nextPoll = 0, errors = 0}
+			pools[key] = {key = key, mode = mode, size = size, cancelled = {}, busy = false, nextPoll = 0,
+				errors = 0, generation = 0, timeout = 0}
 		end
 		local pool = pools[key]
 		if pool.nextPoll == math.huge then pool.nextPoll = 0 end
@@ -170,7 +172,10 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 			return
 		end
 		pool.busy = true
-		local function update(previous: Matchmaking.State?): Matchmaking.State
+		pool.timeout = now + 15
+		local generation = pool.generation
+		local function update(previous: Matchmaking.State?): Matchmaking.State?
+			if pool.generation ~= generation then return nil end
 			-- UpdateAsync may retry after a leave. Never renew the old token.
 			local active: {Matchmaking.Request} = {}
 			for token, search in owned do
@@ -193,12 +198,18 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 			local map = Memory:GetHashMap("VillageMatchV3/" .. game.PlaceId)
 			return map:UpdateAsync(pool.key, update, 60)
 		end)
+		if pool.generation ~= generation then return end
 		pool.busy = false
 		if not ok or not result then
 			pool.errors = math.min(pool.errors + 1, 4)
 			pool.nextPoll = workspace:GetServerTimeNow() + 2 ^ pool.errors + math.random()
 			if pool.errors == 1 then warn("[Matchmaking] " .. pool.key .. ": " .. tostring(result)) end
-			for _, search in owned do notify(search, search.count, "Нет связи с очередью. Повторяем поиск") end
+			for _, search in owned do
+				if pool.errors==1 then
+					for _,p in search.members do Queue.observe(p,"Memory","Queue") end
+				end
+				notify(search, search.count, "Нет связи с очередью. Повторяем поиск")
+			end
 			return
 		end
 		pool.errors = 0
@@ -209,6 +220,12 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 
 	function coordinator:step(now: number)
 		for _, pool in pools do
+			-- A suspended service call must not own the pool indefinitely.
+			-- Renew the same tokens and ignore both late transforms and replies.
+			if pool.busy and now >= pool.timeout then
+				pool.generation += 1
+				pool.busy = false
+			end
 			if not pool.busy and now >= pool.nextPoll then
 				if studio then poll(pool, now) else task.spawn(poll, pool, now) end
 			end

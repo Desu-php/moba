@@ -9,10 +9,13 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Failed $suite" }
     }
     $case = Get-Content -Raw -Encoding UTF8 tests/rounds/AccountMock.luau
-    $source = Get-Content -Raw -Encoding UTF8 src/server/Services/AccountService.luau
+    foreach ($name in 'AccountStore','AccountService') {
+        $source = Get-Content -Raw -Encoding UTF8 "src/server/Services/$name.luau"
+        $case = $case.Replace("-- MODULE $name",$source)
+    }
     New-Item -ItemType Directory -Force build | Out-Null
     $file = Join-Path $root 'build/account.generated.luau'
-    [IO.File]::WriteAllText($file, $case.Replace('-- MODULE AccountService',$source), [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($file, $case, [Text.UTF8Encoding]::new($false))
     & $luau $file
     if ($LASTEXITCODE -ne 0) { throw 'Failed account storage tests' }
     & ./tests/run-round-contribution.ps1 -LuauDirectory $LuauDirectory

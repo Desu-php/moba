@@ -6,17 +6,17 @@ local Rig=require(Shared.Combat.SusanooRig)
 local reach=require(Shared.Config.CombatConfig).Profiles.ItachiSusanoo.MaxTargetDistance
 local Spirit={}
 local v,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
-local function smooth(x)
+local function smooth(x:number):number
  x=math.clamp(x,0,1)
  return x*x*(3-2*x)
 end
-local function joint(name) return Rig.point(Rig.Joints[name].at,2) end
+local function joint(name:string):Vector3 return Rig.point(Rig.Joints[name].at,2) end
 local right,left=joint("RightWrist"),joint("LeftWrist")
 local bladeLength=reach-4.65
 
 function Spirit.build(folder,part,attach)
  local ember,scarlet,amber,light=Color3.fromHex("9F1B15"),Color3.fromHex("FF4116"),Color3.fromHex("FF982D"),Color3.fromHex("FFF0A6")
- local function piece(side,name,offset,size,color,alpha,wedge)
+ local function piece(side:string,name:string,offset:CFrame,size:Vector3,color:Color3,alpha:number,wedge:boolean?)
   local p=part(folder,name,size,color,alpha,if wedge then nil else Enum.PartType.Ball)
   if wedge then Instance.new("SpecialMesh",p).MeshType=Enum.MeshType.Wedge end
   if color==ember then p.Material=Enum.Material.SmoothPlastic end
@@ -62,11 +62,11 @@ function Spirit.build(folder,part,attach)
  end
 end
 
-local function arm(side,sign)
+local function arm(side:string,sign:number): ({[string]:CFrame},Vector3,CFrame)->()
  local a,b,c=joint(side.."Shoulder"),joint(side.."Elbow"),joint(side.."Wrist")
  local upper,lower=(b-a).Magnitude,(c-b).Magnitude
  local pole=v(sign,-.72,.45)
- return function(frames,goal,orientation)
+ return function(frames:{[string]:CFrame},goal:Vector3,orientation:CFrame)
   local shoulder=frames.Waist*a
   local line=goal-shoulder
   local distance=math.clamp(line.Magnitude,.6,upper+lower-.016)
@@ -82,7 +82,7 @@ local function arm(side,sign)
 end
 local swordArm,shieldArm=arm("Right",1),arm("Left",-1)
 
-function Spirit.animate(frames,now,phase,contact,serial,seal,guard,appear,throw)
+function Spirit.animate(frames:{[string]:CFrame},now:number,phase:number,contact:number,serial:number,seal:boolean,guard:number,appear:number,throw:number):boolean
  local breath=math.sin(now*1.8)
  local ready=v(4.04,1.35+.13*breath,-2.34)
  local up=v(.24,.91,-.4)

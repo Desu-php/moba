@@ -17,7 +17,7 @@ local effects: {Effect} = {}
 local spare: {Folder} = {}
 local occupied = Color3.fromRGB(90,227,145)
 local function remove(index: number)
-	local owner = table.remove(effects,index).owner
+	local owner = assert(table.remove(effects,index)).owner
 	Core.cancel(owner)
 	owner.Parent = nil
 	table.insert(spare,owner)

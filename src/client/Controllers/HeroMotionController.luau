@@ -436,13 +436,14 @@ function Motion.Start()
 			-- A preparation helper is a bare copy: it has no hero of its own.
 			local castHero = if model:GetAttribute("RasenganHelper") == true then "OrangeNinja" else hero
 			local variant = model:GetAttribute("RasenganVariant")
-			local castKey = if key == "RasenshurikenPrepare" and variant == "RasenRenShuriken" then "RasenRenPrepare" else key
+			local castKey: string = if key == "RasenshurikenPrepare" and variant == "RasenRenShuriken" then "RasenRenPrepare" else key
 			local phase = if CastMotion.Loops[castKey] then now % 1 else progress
 			if summoning then
 				local start = (model:GetAttribute("SummonGestureAt") or summonEnd) :: number
 				castHero, castKey, phase = "Common", "Summon", (now-start)/math.max(.001,summonEnd-start)
 			elseif hero == "Madara" and key == "NagatoGesture" then
-				castHero, castKey = "Nagato", tostring(model:GetAttribute("NagatoGesture"))
+				castHero = "Nagato"
+				castKey = tostring(model:GetAttribute("NagatoGesture"))
 				phase = NagatoMotion.phase(castKey, progress)
 			elseif hero == "Nagato" then
 				phase = NagatoMotion.phase(key, progress)
@@ -485,7 +486,7 @@ function Motion.Start()
 					else "RasenganCarry"
 				local upper = CastMotion.carry(castHero, carry, now)
 				if upper then
-					local joined = clipPose or {}
+					local joined: {[string]:CFrame} = clipPose or {}
 					for joint, frame in upper do joined[joint] = frame end
 					clipPose = joined
 				end

@@ -94,6 +94,14 @@ local function run()
 		return state:GetAttribute("RoundId")==7 and p:GetAttribute("InVillage") and teams.IsSpawnReady(p)
 	end,50)
 	assert(not workspace:FindFirstChild("TrainingBots") and state:GetAttribute("Winner")=="" and economy.GetGold(p)==100)
+	local stats=require(game.ServerScriptService.Server.Services.GameAnalytics).inspect()
+	local counts={}
+	for _,event in stats.events do counts[event.name]=(counts[event.name] or 0)+1 end
+	assert(stats.errors==0,"Analytics adapter failed")
+	assert(counts.MatchStart==5 and counts.RoundStart==5 and counts.RoundEnd==5,"Round count mismatch")
+	assert(counts.ResultsViewed==5 and counts.Battles==3 and counts.Replay==2,"Results or replay mismatch")
+	assert(counts.Onboarding==11 and not counts.Tokens and not counts.Reward,"Training analytics mismatch")
+	mark("analytics")
 	mark("PASS")
 end
 local ok, message = xpcall(run,debug.traceback)

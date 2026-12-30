@@ -1,6 +1,7 @@
 --!strict
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.GameModeConfig)
 local Structures = require(script.Parent.StructureService)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Reset = require(script.Parent.StructureReset)
 export type Base = { model: Model, humanoid: Humanoid, root: BasePart, teamId: string, destroyed: boolean }
 local BaseService = { Destroyed = Instance.new("BindableEvent") }
@@ -74,6 +75,7 @@ function BaseService.Start(map: Folder, roundId: number?)
 						end
 					end
 				end
+				CombatMetrics.objective(epoch, "Base", workspace:GetServerTimeNow())
 				BaseService.Destroyed:Fire(base.teamId, epoch)
 			end
 		end

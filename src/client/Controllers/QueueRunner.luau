@@ -59,12 +59,18 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 		line.TextScaled=true
 	end
 	local timer=label(card,548,15,150,54,30,"FFF4D7")
-	local leaveButton=button(card,"Leave",732,13,208,57)
-	leaveButton.BackgroundTransparency=0
-	leaveButton.BackgroundColor3=rgb("A8373E")
-	I18n.set(leaveButton, "Покинуть")
-	leaveButton.TextColor3,leaveButton.Font,leaveButton.TextSize=rgb("FFF3D5"),Enum.Font.GothamBold,23
-	Instance.new("UICorner",leaveButton).CornerRadius=UDim.new(0,12)
+	local leaveButton=button(card,"Leave",742,9,208,66)
+	local retryButton=button(card,"Retry",564,9,168,66)
+	for _, control in {leaveButton,retryButton} do
+		control.BackgroundTransparency=0
+		control.BackgroundColor3=rgb(if control==retryButton then "17695E" else "A8373E")
+		control.TextColor3,control.Font,control.TextScaled=rgb("FFF3D5"),Enum.Font.GothamBold,true
+		local cap=Instance.new("UITextSizeConstraint")
+		cap.MaxTextSize,cap.Parent=23,control
+		Instance.new("UICorner",control).CornerRadius=UDim.new(0,12)
+	end
+	I18n.set(retryButton, "Повторить")
+	local prompt: number? = nil
 	local scene=panel(card,"Forest",0,84,480,216,"3A4270")
 	Instance.new("UIScale",scene).Scale=2
 	local draw=View.new(scene)
@@ -82,13 +88,18 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 	jumpArea.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then jump() end
 	end)
-	leaveButton.Activated:Connect(function()
-		if leaveButton.Visible then leave:FireServer() end
+	local function cancel()
+		if not leaveButton.Visible then return end
+		if retryButton.Visible then leave:FireServer("Cancel",prompt) else leave:FireServer() end
+	end
+	leaveButton.Activated:Connect(cancel)
+	retryButton.Activated:Connect(function()
+		if retryButton.Visible then leave:FireServer("Retry",prompt) end
 	end)
 	local key=Input.InputBegan:Connect(function(input,processed)
 		if processed or Input:GetFocusedTextBox() then return end
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then jump()
-		elseif input.KeyCode == Enum.KeyCode.ButtonB and leaveButton.Visible then leave:FireServer() end
+		elseif input.KeyCode == Enum.KeyCode.ButtonB then cancel() end
 	end)
 	local function refresh()
 		local mode = player:GetAttribute("QueueMode")
@@ -98,6 +109,10 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 		local training = player:GetAttribute("QueueTraining")
 		local seconds=math.max(0, math.floor(workspace:GetServerTimeNow()-((player:GetAttribute("QueueSince") :: number?) or workspace:GetServerTimeNow())))
 		leaveButton.Visible=Queue.canLeave(status)
+		retryButton.Visible=status=="Retry"
+		timer.Visible=not retryButton.Visible
+		prompt=player:GetAttribute("QueueRetry") :: number?
+		I18n.set(leaveButton, if retryButton.Visible then "Отменить" else "Покинуть")
 		local format = if mode=="SingleLane" then string.format("Долина Завершения  ·  %d×%d",size/2,size/2)
 			elseif mode=="Arena" then "Арена шиноби  ·  "..size..(if size<=4 then " игрока" else " игроков") else "Площадь Конохи"
 		local side = player:GetAttribute("QueueSide")
@@ -153,7 +168,10 @@ function Runner.Start()
 		message.AnchorPoint,message.Position=Vector2.new(.5,.5),UDim2.fromScale(.5,.82)
 		message.Size,message.BackgroundTransparency,message.BackgroundColor3=UDim2.new(1,0,0,60),.15,rgb("121B30")
 		I18n.set(message, "Переход на сервер…")
-		Teleport:SetTeleportGui(loading)
+		-- Current SetTeleportGui accepts Instance, including a ScreenGui.
+		-- The offline engine definitions still narrow the argument to GuiObject.
+		local install = Teleport.SetTeleportGui :: (TeleportService, Instance) -> ()
+		install(Teleport,loading)
 	end
 	local function sync()
 		local status=player:GetAttribute("QueueStatus")

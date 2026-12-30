@@ -125,11 +125,20 @@ local toggles:{[string]:boolean}={
  GuyGate=true,SageMode=true,MeditationCast=true,ZabuzaDemon=true,KCM=true,Kurama=true,CellRecovery=true
 }
 local reflectSleep:{[string]:boolean}={MadaraIllusion=true,ObitoIllusion=true,KakashiGenjutsu=true,SasukeGenjutsu=true,ItachiBind=true}
+-- Fighter state consumes equipment effects. Bind the two reverse callbacks
+-- once so that a reflected illusion never needs to load a hero's combat graph.
+local refreshSpeed: (Model)->()
+local reflect: (Model,number)->()
+function Effects.bindCombat(refresh: (Model)->(), illusion: (Model,number)->())
+ refreshSpeed, reflect = refresh, illusion
+end
 function Effects.block(m:Model,victim:any,id:string,now:number):boolean
- if typeof(victim)=="Instance" and victim:IsA("Model") and victim~=m and victim:GetAttribute("EntityKind")=="Hero"
-  and victim:GetAttribute("TeamId")~=m:GetAttribute("TeamId") and Effects.startCooldown(victim,"Yata",now) then
-  combat(m,now);combat(victim,now)
-  if reflectSleep[id] then require(script.Parent.KakashiField).illusion(m,now) end
+ if typeof(victim)~="Instance" then return false end
+ local target = victim :: Instance
+ if target:IsA("Model") and target~=m and target:GetAttribute("EntityKind")=="Hero"
+  and target:GetAttribute("TeamId")~=m:GetAttribute("TeamId") and Effects.startCooldown(target,"Yata",now) then
+  combat(m,now);combat(target,now)
+  if reflectSleep[id] then reflect(m,now) end
   return true
  end
  return false
@@ -182,10 +191,9 @@ function Effects.contact(m:Model,t:Model,attack:boolean,spell:boolean,now:number
    m:SetAttribute("BlinkStrikeUntil",nil)
    local deadline=now+2
    t:SetAttribute("BlinkSlowUntil",deadline)
-   local fighters=require(script.Parent.FighterStateService)
-   fighters.RefreshWalkSpeed(t)
+   refreshSpeed(t)
    task.delay(2,function()
-    if t.Parent and t:GetAttribute("BlinkSlowUntil")==deadline then fighters.RefreshWalkSpeed(t) end
+    if t.Parent and t:GetAttribute("BlinkSlowUntil")==deadline then refreshSpeed(t) end
    end)
   end
   if not hero then s.last=nil;s.strikes=0;s.gloves=0;return end

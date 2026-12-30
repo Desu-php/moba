@@ -54,7 +54,7 @@ local function settle(folder: Folder, rows: Folder, mode: string, reason: string
 	AccountService.finish(folder,mode,reason,entries)
 end
 
-function Results.publish(folder: Folder, winner: string?, reason: string)
+function Results.publish(folder: Folder, winner: string?, reason: string, report: ((Folder)->())?)
 	local rows = Instance.new("Folder")
 	rows.Name = "Results"
 	local members = Teams.Roster().members
@@ -105,6 +105,7 @@ function Results.publish(folder: Folder, winner: string?, reason: string)
 	rows:SetAttribute("Winner",winner or "")
 	rows:SetAttribute("Count",#rows:GetChildren())
 	rows.Parent = folder
+	if report then pcall(report,rows) end
 	local mode = Teams.MatchMode()
 	if workspace:GetAttribute("TrainingSize") == nil and Contribution.completed(mode,reason) then
 		local ok, failure = pcall(settle,folder,rows,mode,reason,winner == nil)

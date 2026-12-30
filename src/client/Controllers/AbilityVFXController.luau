@@ -97,9 +97,10 @@ local function removeHelper(source:Model,poof:boolean)
 	Views.giveBack(helper.model); helpers[source]=nil
 end
 local function helper(source:Model,cast:number)
-	if helpers[source] or not folder then return end
+	local layer=folder
+	if helpers[source] or not layer then return end
 	local root=source:FindFirstChild("HumanoidRootPart"); if not root or not root:IsA("BasePart") then return end
-	local copy=Views.helper(source,"RasenganPreparationHelper",folder)
+	local copy=Views.helper(source,"RasenganPreparationHelper",layer)
 	if not copy then return end
 	copy:SetAttribute("RasenganHelper",true)
 	-- Cosmetic choreography: the helper works beside the palm, not seven studs away.

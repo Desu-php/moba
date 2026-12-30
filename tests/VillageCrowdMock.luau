@@ -9,9 +9,9 @@ task.defer=task.spawn
 local departures, records = {}, {}
 local transport = script.Parent.LobbyTransport
 transport.returnToVillage = function() error("visitor bounced back") end
-transport.depart = function(mode,group,_,users,reservation)
-	assert(not departures[mode] and #users==#group)
-	departures[mode]={group=group,users=users,reservation=reservation}
+transport.depart = function(mode,group,fail,users,reservation,training,expires)
+	assert(not departures[mode] and #users>=#group)
+	departures[mode]={group=group,users=users,reservation=reservation,fail=fail,expires=expires}
 end
 function game.MemoryStoreService:GetHashMap()
 	return {UpdateAsync=function(_,key,update)
@@ -179,6 +179,23 @@ if not studio then
 	step()
 	assert(not players.list[11].QueueStatus and players.list[12].QueueStatus=="Searching")
 	print("PASS separate 5v5 and Arena 8 transports, bystanders can queue and cancel")
+	local last=players.list[capacity]
+	valley.fail(last)
+	local token=assert(last.QueueRetry)
+	departures.SingleLane=nil
+	remotes.Leave(last,"Retry",token)
+	local resumed=assert(departures.SingleLane)
+	assert(#resumed.group==1 and resumed.group[1]==last and resumed.reservation==valley.reservation)
+	assert(resumed.users==valley.users and resumed.expires==valley.expires and last.QueueSide=="Red")
+	remotes.Leave(last,"Retry",token)
+	resumed.fail(last)
+	now=resumed.expires
+	remotes.Leave(last,"Retry",last.QueueRetry)
+	step()
+	assert(last.QueueStatus=="Searching" and last.QueueSize==10 and last.QueueSide=="Red")
+	remotes.Leave(last)
+	assert(not last.QueueStatus and not last.QueueSide)
+	print("PASS single-member retry, exact manifest, deadline falls back to search on original team")
 else
 	step()
 	local function checkMatch()

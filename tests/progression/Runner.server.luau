@@ -182,7 +182,7 @@ local ok, failure = xpcall(function()
    and Economy.GetGold(hero) == gold and not profile(hero).Owned[id])
  end
  check("negative gold and NaN rejected", Economy.AddGold(hero, -100, "Test") == 0 and not Economy.SpendGold(hero, 0/0, "Test") and Economy.GetGold(hero) == gold)
- local courts = Map.teamsFor(workspace.Map:GetAttribute("BattlefieldMode"))
+ local courts = Map.teamsFor(workspace:WaitForChild("Map"):GetAttribute("BattlefieldMode") :: string)
  local blueCenter = Map.Origin + courts.Blue.Frame.Position + Vector3.new(0, 3, 0)
  local redCenter = Map.Origin + courts.Red.Frame.Position + Vector3.new(0, 3, 0)
  check("each courtyard accepts its own team", ShopZone.contains("Blue", blueCenter) and ShopZone.contains("Red", redCenter)

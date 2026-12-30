@@ -25,6 +25,7 @@ local mode, match, now = "SingleLane", "first", 100
 local active = {phase="InProgress", roundId=1, startedAt=10}
 local roster = {members={}}
 local services = {
+	CombatMetrics = require("../src/server/Services/CombatMetrics"),
 	RequestLimiter = require("../src/server/Services/RequestLimiter"),
 	SimulationMetrics = {calls=0},
 	TeamService = {

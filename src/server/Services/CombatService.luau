@@ -172,7 +172,8 @@ function CombatService.BotAttack(fighter: Fighters.Fighter, target: Model, now: 
 		or State.Gate(fighter.logic, fighter.profile, now) ~= "Ready" then return false end
 	local delta = (target:GetPivot().Position - fighter.root.Position) * Vector3.new(1,0,1)
 	local heading = if delta.Magnitude > .01 then delta.Unit else fighter.root.CFrame.LookVector
-	local intent = Strike.capture(fighter, {heading=heading, target=target, mode="Auto"})
+	local aim: Protocol.Aim = {heading=heading, target=target, mode="Auto"}
+	local intent = Strike.capture(fighter, aim)
 	if not intent or requestAttack(fighter, intent, now, fighter.logic.attackSerial+1) ~= "Started" then return false end
 	fighter.humanoid:Move(Vector3.zero)
 	fighter.root.CFrame = CFrame.lookAlong(fighter.root.Position, heading)

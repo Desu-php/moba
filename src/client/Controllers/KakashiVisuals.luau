@@ -113,7 +113,10 @@ function Effects.cast(msg:any)
 		-- The physical wall is replicated by the server. Animate the rising crest locally.
 		local heading=(point-origin)*Vector3.new(1,0,1)
 		local base=CFrame.lookAt(point,point+(if heading.Magnitude>.01 then heading else Vector3.zAxis))
-		local wall=if msg.id=="KakashiWaterWall" then Water.wall else Earth.wall
+		if msg.id=="KakashiEarthWall" then
+			Earth.wall(folder,base,24,7,msg.at or workspace:GetServerTimeNow(),duration)
+			return
+		end
 		if msg.id=="KakashiWaterWall" then
 			-- The server's flat glass block would show through the wave. Hide it for this viewer only.
 			task.spawn(function()
@@ -128,9 +131,9 @@ function Effects.cast(msg:any)
 				end
 			end)
 		end
-		-- The water wall leaves the caster's mouth; the earth wall ignores the extra argument.
+		-- The water wall leaves the caster's mouth.
 		local caster=msg.character :: Model
-		wall(folder,base,24,7,msg.at or workspace:GetServerTimeNow(),duration,function():Vector3?
+		Water.wall(folder,base,24,7,msg.at or workspace:GetServerTimeNow(),duration,function():Vector3?
 			local head=caster and caster:FindFirstChild("Head")
 			local root=caster and caster:FindFirstChild("HumanoidRootPart")
 			if not head or not head:IsA("BasePart") or not root or not root:IsA("BasePart") then return nil end

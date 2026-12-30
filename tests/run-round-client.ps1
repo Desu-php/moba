@@ -5,7 +5,7 @@ Push-Location $root
 try {
     New-Item -ItemType Directory -Force build | Out-Null
     $case = Get-Content -Raw -Encoding UTF8 tests/rounds/ClientMock.luau
-    foreach ($name in 'RoundController','TouchMovement','HostLobbyController','HeroSelectionController','AccountView','AccountSettings','AccountPanel','MatchResults','TrainingGuide') {
+    foreach ($name in 'RoundController','TouchMovement','HostLobbyController','HeroSelectionController','AccountView','AccountSettings','AccountPanel','MatchResults','TrainingGuide','QueueRunner') {
         $module = Get-Content -Raw -Encoding UTF8 "src/client/Controllers/$name.luau"
         $case = $case.Replace("-- LOAD $name", "$([Environment]::NewLine)$module")
     }

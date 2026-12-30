@@ -40,6 +40,7 @@ function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 	player:SetAttribute("DraftHighlight", heroId)
 	player:SetAttribute("HeroId", heroId)
 	player:SetAttribute("HeroChosenRound", state.roundId)
+	Teams.observe(player,"Chosen",nil)
 	Teams.RequestHeroSpawn(player)
 	return true, heroId
 end

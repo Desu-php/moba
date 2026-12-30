@@ -8,17 +8,25 @@ local Shared = {
 local require = function(module) return assert(module) end
 local now, serial, timers, writes = 100, 0, {}, {}
 local directory, map = {}, {}
+local writeErrors = 0
 function map:UpdateAsync(id, update, ttl)
+	if writeErrors > 0 then writeErrors-=1;error("MemoryStore write failed") end
 	local value=update(directory[id])
 	if value then
 		directory[id]=table.clone(value)
 		table.insert(writes, ttl)
 	end
 end
-function map:GetAsync(id) return directory[id] and table.clone(directory[id]) end
+function map:GetAsync(id)
+	if self.down then error("MemoryStore read failed") end
+	return directory[id] and table.clone(directory[id])
+end
 local workspace={GetServerTimeNow=function() return now end}
+local warnings=0
+local function warn() warnings+=1 end
 local task={
 	spawn=function(cb) cb() end,
+	wait=function(delay) now+=delay end,
 	delay=function(_,cb,...)
 		local args={...}
 		local t=coroutine.create(function() cb(table.unpack(args)) end)
@@ -154,3 +162,38 @@ end
 stranger.join=b.join
 assert(not transport.arrival(stranger) and not next(timers))
 print("PASS public/reserved party transfer, late failure isolation and ordered manifests from two villages")
+
+local start=now
+writeErrors=4
+match.reserve(123,6,"Arena",start+60)
+local late,status=village.lookup(p)
+assert(now==start+15 and late.expires==start+60 and writes[#writes]==45 and warnings==1 and status=="Found")
+map.down=true
+assert(select(2,village.lookup(p))=="Unavailable")
+map.down=false
+assert(select(2,village.lookup(stranger))=="Missing")
+now=start+60
+assert(select(2,village.lookup(p))=="Expired" and not match.accepts(p,6,now))
+match.clear()
+local before=#writes
+writeErrors=25
+match.reserve(123,7,"SingleLane",now+60)
+assert(#writes==before and now<start+120 and warnings==2)
+print("PASS delayed write, absolute TTL, API error, missing, expired and bounded outage")
+
+transport.depart("Arena",{a,b},failed,{1,2},"reserved-a",nil,now+1)
+a.join={SourceGameId=game.GameId,SourcePlaceId=game.PlaceId,TeleportData=lastOptions.data}
+assert(transport.arrival(a)=="Arena")
+now+=1
+assert(not transport.arrival(a))
+Players.PlayerRemoving.handler(a)
+Players.PlayerRemoving.handler(b)
+assert(not next(timers))
+local n=0
+transport.returnToVillage({a},function() n+=1 end)
+local timeout=next(timers)
+timers[timeout]=nil
+assert(coroutine.resume(timeout))
+Teleport.TeleportInitFailed.handler(a,nil,nil,game.PlaceId,lastOptions)
+assert(n==1 and not next(timers))
+print("PASS delivery deadline, transfer timeout and duplicate failure after timeout")

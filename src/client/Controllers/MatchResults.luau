@@ -5,6 +5,7 @@ local I18n = require(script.Parent.Parent.Localization)
 local Players = game:GetService("Players")
 local Http = game:GetService("HttpService")
 local Tween = game:GetService("TweenService")
+local GuiService = game:GetService("GuiService")
 local View = require(script.Parent.MobaHUDView)
 local Account = require(script.Parent.AccountView)
 local Heroes = require(game.ReplicatedStorage.Shared.Config.HeroConfig).Heroes
@@ -16,7 +17,7 @@ local green = Color3.fromRGB(135,229,180)
 local red = Color3.fromRGB(254,149,130)
 local blue = Color3.fromRGB(127,192,255)
 local xy = UDim2.fromOffset
-local UI = {}
+local UI = {observe=function(_key:string,_value:any?,_epoch:any?) end}
 
 local function text(parent:Instance,id:string,x:number,y:number,w:number,h:number,size:number,color:Color3):TextLabel
 	local label = View.label(parent,id,xy(w,h),xy(x,y),size)
@@ -258,7 +259,16 @@ function UI.mount(state:Instance)
 			shown,showPodium,nextAction=epoch,arena and not cancelled,0
 			board.CanvasPosition,podiumView.CanvasPosition=Vector2.zero,Vector2.zero
 		end
+		-- A disabled ScreenGui can still report the desktop dimensions on the
+		-- first mobile frame. Fit the actual viewport before revealing controls.
 		local size=gui.AbsoluteSize
+		local camera=workspace.CurrentCamera
+		if camera then
+			local top,bottom=GuiService:GetGuiInset()
+			local viewport=camera.ViewportSize
+			size=Vector2.new(math.min(size.X,viewport.X-top.X-bottom.X),
+				math.min(size.Y,viewport.Y-top.Y-bottom.Y))
+		end
 		local narrow = size.X<540
 		local width = if narrow then 386 else 724
 		zoom.Scale=math.max(.15,math.min(1,(size.X-16)/width,(size.Y-12)/(282+extra)))
@@ -360,6 +370,7 @@ function UI.mount(state:Instance)
 			end
 		end
 		switch()
+		if not gui.Enabled then UI.observe("Results",nil,epoch) end
 		gui.Enabled=true
 	end
 end

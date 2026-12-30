@@ -1,39 +1,77 @@
 --!strict
--- One serial worker per user. Only deltas from server-owned state are replayed
--- after a conflict, never the village's cached profile or a client snapshot.
+-- One worker per account. A request in flight always retains its immutable
+-- delta. Later edits cannot acknowledge or replace a waiting result.
 local Players=game:GetService("Players")
 local Storage=game:GetService("ReplicatedStorage")
-local DataStores=game:GetService("DataStoreService")
 local Studio=game:GetService("RunService"):IsStudio()
 local Profile=require(Storage.Shared.Game.AccountProfile)
 local Progress=require(Storage.Shared.Game.AccountProgress)
 local Preferences=require(Storage.Shared.Game.AccountPreferences)
 local Completion=require(script.Parent.RoundContribution)
+local Store=require(script.Parent.AccountStore)
 local Service={}
 export type Entry=Profile.Entry
+type Observer=(Player,string,any)->()
 type Session={
 	id:number, player:Player?, profile:Profile.Data?, pending:Profile.Batch,
-	busy:boolean, read:boolean, due:number, failed:boolean, loaded:number,
-	lastRead:number, lastEquip:number, tokens:number, tokenTime:number,
+	sending:Profile.Batch?, journaled:boolean, refreshRelayAt:number, hasRelay:boolean,
+	busy:boolean, read:boolean, due:number, failed:boolean, loaded:number, retrying:boolean,
+	lastRead:number, lastEquip:number, lastEdit:number, tokens:number, tokenTime:number,
 	match:string?, epoch:number?, ineligible:boolean, preferences:any,
+	refresh:thread?, notified:boolean, nextSave:number, urgent:boolean,
 }
 
 local sessions:{[number]:Session}={}
 local remote=Instance.new("RemoteEvent")
 local closing=false
-local store:DataStore?=nil
-local studioData:{[number]:Profile.Data}={}
+local deadline=math.huge
+local observer:Observer?=nil
+local failures:{[string]:number}={}
 local function batch():Profile.Batch return {matches={},changes={}} end
 
 local function session(id:number):Session
 	if not sessions[id] then
 		sessions[id]={
-			id=id,player=nil,profile=nil,pending=batch(),busy=false,read=false,due=math.huge,
-			failed=false,loaded=-math.huge,lastRead=-math.huge,lastEquip=-math.huge,
-			tokens=30,tokenTime=os.clock(),match=nil,epoch=nil,ineligible=false,preferences=nil,
+			id=id,player=nil,profile=nil,pending=batch(),sending=nil,journaled=false,refreshRelayAt=0,hasRelay=false,
+			busy=false,read=false,due=math.huge,failed=false,loaded=-math.huge,retrying=false,
+			lastRead=-math.huge,lastEquip=-math.huge,lastEdit=0,tokens=30,tokenTime=os.clock(),
+			match=nil,epoch=nil,ineligible=false,preferences=nil,refresh=nil,notified=false,nextSave=-math.huge,urgent=false,
 		}
 	end
 	return sessions[id]
+end
+
+local function queued(s:Session):boolean
+	return #s.pending.matches>0 or next(s.pending.changes)~=nil
+end
+
+local function dirty(s:Session):boolean return s.sending~=nil or queued(s) end
+
+local function emit(s:Session,event:string,payload:any)
+	local callback,player=observer,s.player
+	if callback and player and player.Parent==Players then
+		local ok=pcall(callback,player,event,payload)
+		if not ok then warn("[Account] Observer failed") end
+	end
+end
+
+local function failure(s:Session,stage:string,attempt:number)
+	failures[stage]=(failures[stage] or 0)+1
+	if attempt==1 or attempt==3 or attempt==10 or attempt%25==0 then
+		warn(("[Account] %s failed, attempt %d"):format(stage,attempt))
+		emit(s,"Failure",{stage=stage,attempt=attempt})
+	end
+end
+
+-- Server diagnostics only. No per-user information or unbounded event log.
+function Service.metrics()
+	local waiting,durable,workers=0,0,0
+	for _,s in sessions do
+		if dirty(s) then waiting+=1 end
+		if s.journaled and not queued(s) then durable+=1 end
+		if s.busy then workers+=1 end
+	end
+	return {waiting=waiting,durable=durable,workers=workers,failures=table.clone(failures)}
 end
 
 local function publish(s:Session)
@@ -41,101 +79,153 @@ local function publish(s:Session)
 	if not player or player.Parent~=Players then return end
 	local p=s.profile
 	if s.failed or not p then
-		remote:FireClient(player,{status=if s.failed then "Unavailable" else "Loading"})
+		remote:FireClient(player,{status=if s.failed then "Unavailable" else "Loading",
+			saving=dirty(s),retrying=s.retrying})
 		return
 	end
 	local view=Profile.snapshot(p,os.time(),s.match,s.epoch)
 	view.preferences=s.preferences
+	view.saving=dirty(s)
+	view.retrying=s.retrying
+	view.purchasing=s.pending.changes.Equip~=nil or (s.sending~=nil and s.sending.changes.Equip~=nil)
 	if s.ineligible then view.result={roundId=s.epoch,eligible=false} end
 	remote:FireClient(player,view)
 end
 
-local function access(id:number, write:Profile.Batch?):Profile.Data
-	-- Studio is always isolated, even when the live game's Studio API access is enabled.
-	if Studio then
-		if write then studioData[id]=Profile.apply(studioData[id],write) end
-		return Profile.migrate(studioData[id])
-	end
-	local db=store or DataStores:GetDataStore("ShinobiProfiles")
-	store=db
-	local key="User_"..id
-	if write then
-		local updated=db:UpdateAsync(key,function(current:any,info:DataStoreKeyInfo?)
-			return Profile.apply(current,write), {id}, if info then info:GetMetadata() else {}
-		end)
-		assert(updated~=nil,"Update was cancelled")
-		return updated :: any
-	end
-	local options=Instance.new("DataStoreGetOptions")
-	options.UseCache=false
-	local raw=db:GetAsync(key,options)
-	return Profile.migrate(raw)
+local function confirm(s:Session,data:Profile.Data)
+	s.profile,s.failed,s.retrying,s.loaded=data,false,false,os.clock()
+	if not queued(s) or not s.preferences then s.preferences=Preferences.migrate(data.preferences) end
+	publish(s)
 end
 
-local function dirty(s:Session):boolean
-	return #s.pending.matches>0 or next(s.pending.changes)~=nil
+local function load(s:Session)
+	local data,fresh=Store.load(s.id)
+	local ok,rescue=pcall(Store.recover,s.id)
+	if not ok then failure(s,"Relay",1);rescue=nil end
+	if not s.notified then
+		s.notified=true
+		local settings=data.preferences.settings
+		emit(s,"Loaded",{new=fresh,games=data.modes.SingleLane.games+data.modes.Arena.games,
+			trained=settings.TutorialSingleLane=="Completed" or settings.TutorialArena=="Completed",
+			preferences=data.preferences})
+	end
+	if data.pending or rescue then
+		s.sending=Profile.merge(data.pending,rescue,s.id)
+		s.journaled=rescue==nil
+		s.hasRelay=rescue~=nil
+		s.refreshRelayAt=0
+		s.due=0
+	end
+	confirm(s,data)
+end
+
+local function flush(s:Session)
+	if queued(s) then
+		s.sending=Profile.merge(s.sending,s.pending,s.id)
+		s.pending,s.due=batch(),math.huge
+		s.journaled,s.refreshRelayAt=false,0
+	end
+	local write=assert(s.sending)
+	if not s.journaled then
+		Store.stage(s.id,write)
+		s.journaled=true
+	end
+	local data,notices=Store.commit(s.id,write)
+	s.sending,s.journaled,s.refreshRelayAt=nil,false,0
+	-- Three edits may burst after an idle period. Sustained cosmetic/settings
+	-- traffic costs two writes per eight seconds, leaving headroom for results.
+	s.nextSave=math.max(s.nextSave,os.clock()-16)+8
+	confirm(s,data)
+	for _,notice in notices do emit(s,notice.event,notice.payload) end
+	if s.hasRelay then
+		s.hasRelay=false
+		if not pcall(Store.clear,s.id,write) then failure(s,"Cleanup",1) end
+	end
+end
+
+local function backup(s:Session,attempt:number)
+	local write=s.sending
+	if Studio or not write or s.journaled or os.clock()<s.refreshRelayAt then return end
+	local ok,delay=pcall(Store.backup,s.id,write)
+	if ok then
+		s.refreshRelayAt,s.hasRelay=os.clock()+delay,true
+	else
+		failure(s,"Relay",attempt)
+	end
 end
 
 local function run(s:Session)
-	while s.read or dirty(s) do
-		if not s.player and not dirty(s) then break end
-		if not s.read and not closing and s.player and s.due>os.clock() then
-			task.wait(math.min(.25,s.due-os.clock()))
-			continue
+	local attempts=0
+	while (s.read and s.player and not closing) or dirty(s) do
+		if os.clock()>=deadline then break end
+		local write=dirty(s)
+		if write and not s.sending and s.player and not closing and #s.pending.matches==0 then
+			local waitFor=math.max(s.due,s.nextSave)-os.clock()
+			if waitFor>0 then task.wait(math.min(.25,waitFor));continue end
 		end
-		local write:Profile.Batch?=nil
+		s.urgent=false
+		if not write then s.read=false end
+		local ok,err=pcall(function():string?
+			if write then flush(s) else load(s) end
+			return nil
+		end)
+		if ok then attempts=0;continue end
+		attempts+=1
+		local stage=if err=="Budget" then "Budget" elseif not write then "Load"
+			elseif s.journaled then "Profile" else "Journal"
+		failure(s,stage,attempts)
 		if dirty(s) then
-			write,s.pending,s.due=s.pending,batch(),math.huge
+			if not s.retrying then s.retrying=true;publish(s) end
+			backup(s,attempts)
+		elseif attempts>=4 or not s.player or closing then
+			s.failed=true
+			publish(s)
+			continue
+		else
+			s.read=true
 		end
-		s.read=false
-		local attempts=0
-		while true do
-			local ok,data=pcall(access,s.id,write)
-			if ok then
-				s.profile,s.failed,s.loaded=data,false,os.clock()
-				-- Preserve edits queued while Roblox was resolving this request.
-				if not dirty(s) or not s.preferences then s.preferences=Preferences.migrate(data.preferences) end
-				publish(s)
-				break
-			end
-			attempts+=1
-			if attempts==3 then
-				s.failed=true
-				publish(s)
-				warn("[Account] Profile request failed, retrying without replacing stored data")
-			end
-			if not write and (attempts>=4 or not s.player or dirty(s)) then break end
-			if write and attempts>=10 then
-				warn("[Account] Could not persist pending changes after retries")
-				break
-			end
-			local untilTime=os.clock()+math.min(20,2^(attempts-1))+math.random()*.3
-			repeat task.wait(if closing then .5 else .25) until closing or os.clock()>=untilTime
-				or (not write and (dirty(s) or not s.player))
+		-- A detached profile with a durable pending batch can safely sleep
+		-- until the next live reader. An unjournaled delta stays in the worker.
+		if not s.player and s.journaled and not queued(s) and attempts>=10 then break end
+		local shutdown=closing
+		local pause=if closing then 1 else math.min(20,2^math.min(attempts-1,5))
+		local untilTime=math.min(deadline,os.clock()+pause+math.random()*.3)
+		while os.clock()<untilTime and not s.urgent and closing==shutdown do
+			task.wait(math.min(.25,untilTime-os.clock()))
 		end
 	end
 	s.busy=false
-	if not s.player then sessions[s.id]=nil end
+	if not s.player and (not dirty(s) or (s.journaled and not queued(s))) then sessions[s.id]=nil end
 end
 
 local function schedule(s:Session)
-	if s.busy then return end
+	if s.busy or os.clock()>=deadline then return end
 	s.busy=true
 	task.defer(run,s)
 end
 
+local function cancelRefresh(s:Session)
+	if s.refresh then task.cancel(s.refresh);s.refresh=nil end
+end
+
 local function join(player:Player)
+	if closing then return end
 	local s=session(player.UserId)
 	if s.player==player then return end
-	s.player=player
-	s.read=true
+	cancelRefresh(s)
+	s.player,s.read,s.notified=player,true,false
+	s.urgent=true
 	schedule(s)
-	-- The destination can load before the departing match's UpdateAsync commits.
-	if not Studio and player:GetJoinData().SourceGameId==game.GameId then
-		task.delay(10,function()
-			if s.player==player and not closing and not s.busy then s.read=true; schedule(s) end
-		end)
+	if Studio then return end
+	-- A new server can read before the old one has even journaled. Keep a
+	-- low-rate reconciliation while connected, including non-teleport rejoins.
+	local function refresh()
+		s.refresh=nil
+		if s.player~=player or closing then return end
+		if not s.busy then s.read=true;schedule(s) end
+		s.refresh=task.delay(120,refresh)
 	end
+	s.refresh=task.delay(10,refresh)
 end
 
 local function request(player:Player, action:any, key:any, hero:any, value:any)
@@ -152,13 +242,16 @@ local function request(player:Player, action:any, key:any, hero:any, value:any)
 		return
 	end
 	if not s.profile or s.failed or type(key)~="string" or #key>64 then return end
+	local wasDirty=dirty(s)
+	local stamp=math.max(workspace:GetServerTimeNow(),s.lastEdit+.0001)
 	if action=="Equip" then
 		if player:GetAttribute("InVillage")~=true or now-s.lastEquip<1 then return end
 		s.lastEquip=now
+		if s.pending.changes.Equip or (s.sending and s.sending.changes.Equip) then publish(s);return end
 		local preview=table.clone(s.profile.progress)
 		preview.purchased=table.clone(preview.purchased)
 		if not Progress.equip(preview,key) then publish(s);return end
-		s.pending.changes.Equip={key="Equip",hero="",value=key,at=workspace:GetServerTimeNow()}
+		s.pending.changes.Equip={key="Equip",hero="",value=key,at=stamp}
 		s.due=math.min(s.due,now+.25)
 	elseif action=="Preference" then
 		if type(hero)~="string" or #hero>40 then return end
@@ -172,10 +265,19 @@ local function request(player:Player, action:any, key:any, hero:any, value:any)
 			key="Layout"
 			value=Preferences.migrate(s.preferences).loadouts[hero]
 		end
-		s.pending.changes[slot]={key=key,hero=hero,value=value,at=workspace:GetServerTimeNow()}
+		s.pending.changes[slot]={key=key,hero=hero,value=value,at=stamp}
 		s.due=math.min(s.due,now+6)
 	else return end
+	s.lastEdit=stamp
 	schedule(s)
+	if action=="Equip" or not wasDirty then publish(s) end
+end
+
+local function inBatch(write:Profile.Batch?,id:string):boolean
+	if write then
+		for _,r in write.matches do if r.id==id then return true end end
+	end
+	return false
 end
 
 function Service.finish(folder:Folder,mode:string,reason:string,entries:{Entry})
@@ -189,31 +291,45 @@ function Service.finish(folder:Folder,mode:string,reason:string,entries:{Entry})
 		local s=sessions[entry.userId]
 		if not s and not entry.eligible then continue end
 		local current=s or session(entry.userId)
-		current.match,current.epoch,current.ineligible=id,round,not entry.eligible
+		if not current.epoch or round>=current.epoch or current.match~=match.."/"..current.epoch then
+			current.match,current.epoch,current.ineligible=id,round,not entry.eligible
+		end
 		if entry.eligible then
-			table.insert(current.pending.matches,{id=id,mode=mode,at=at,entry=entry})
-			current.due=0
+			local data=current.profile
+			if (data and (data.receipts[id] or data.retired[id])) or inBatch(current.pending,id)
+				or inBatch(current.sending,id) then
+				emit(current,"Duplicate",{id=id,mode=mode})
+				publish(current)
+				continue
+			end
+			table.insert(current.pending.matches,{id=id,mode=mode,at=at,entry=table.clone(entry)})
+			current.due,current.urgent=0,true
 			schedule(current)
-		else publish(current) end
+			emit(current,"Queued",{id=id,mode=mode})
+		end
+		publish(current)
 	end
 end
 
-function Service.start()
+function Service.start(onEvent:Observer?)
+	observer=onEvent
 	remote.Name="Account"
 	remote.OnServerEvent:Connect(request)
 	Players.PlayerAdded:Connect(join)
 	Players.PlayerRemoving:Connect(function(player)
 		local s=sessions[player.UserId]
 		if not s or s.player~=player then return end
-		s.player=nil
-		s.due=0
+		cancelRefresh(s)
+		s.player,s.due,s.urgent=nil,0,true
+		s.profile,s.preferences=nil,nil
 		schedule(s)
 	end)
 	for _,player in Players:GetPlayers() do join(player) end
 	remote.Parent=Storage
 	game:BindToClose(function()
 		closing=true
-		local deadline=os.clock()+25
+		deadline=os.clock()+25
+		for _,s in sessions do cancelRefresh(s) end
 		repeat
 			local count=0
 			for _,s in sessions do
@@ -223,7 +339,11 @@ function Service.start()
 			if count==0 then return end
 			task.wait(.1)
 		until os.clock()>=deadline
-		warn("[Account] Shutdown deadline reached with unsaved profiles")
+		for _,s in sessions do
+			if dirty(s) then failure(s,"Shutdown",1) end
+		end
+		local stats=Service.metrics()
+		warn(("[Account] Shutdown with %d pending profiles, %d journaled"):format(stats.waiting,stats.durable))
 	end)
 end
 return Service

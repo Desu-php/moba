@@ -44,6 +44,7 @@ local Directory = require(script.Parent.RejoinDirectory)
 local Reconnect = require(script.Parent.ReconnectState)
 local World = require(script.Parent.RoundWorld)
 local Results = require(script.Parent.RoundResults)
+local Analytics = require(script.Parent.GameAnalytics)
 local draft: Rules.Draft? = nil
 local waiting = false
 
@@ -150,7 +151,17 @@ local function finish(current: Rules.State, reason: string)
 	replica:SetAttribute("FinishReason",reason)
 	replica:SetAttribute("ResultsEnds",workspace:GetServerTimeNow() + Windows.ResultsSeconds)
 	for _, key in {"DraftEnds","LoadingEnds","OpponentEnds"} do replica:SetAttribute(key,nil) end
-	Results.publish(replica,current.winner,reason)
+	Results.publish(replica,current.winner,reason,function(rows)
+		local participant:number?=nil
+		for _,p in Players:GetPlayers() do
+			if Teams.IsParticipant(p) then
+				participant=participant or p.UserId
+				Analytics.event(p,"Finish",{reason=reason,seconds=math.max(0,current.finishedAt-current.startedAt),
+					row=rows:FindFirstChild(tostring(p.UserId))})
+			end
+		end
+		Analytics.finish(current.roundId,participant)
+	end)
 	votes(replica)
 	Strike.reset()
 	TrainingBots.stop()
@@ -176,7 +187,10 @@ end
 
 local function cancel(current: Rules.State, now: number, inactive: {Player}?)
 	if not Rules.finish(current,now,nil) then return end
-	for _, player in inactive or {} do Teams.LeaveResults(player,"Village") end
+	for _, player in inactive or {} do
+		Analytics.event(player,"Aborted",if current.startedAt>0 then "Left" elseif player:GetAttribute("DraftReadyRound")==current.roundId then "AFK" else "Loading")
+		Teams.LeaveResults(player,"Village")
+	end
 	finish(current,"Cancelled")
 end
 
@@ -339,6 +353,7 @@ function MatchService.Start(arrivals: {Player}?)
 		for _, key in {"MatchMode","ReplayVotes","ReplayRequired","ReplayAvailable","FinishReason","ResultsEnds"} do
 			replicated:SetAttribute(key,nil)
 		end
+		Analytics.reset()
 		Results.clear(replicated)
 		World.reset(arena,initial.roundId)
 		Reconnect.reset()
@@ -359,6 +374,7 @@ function MatchService.Start(arrivals: {Player}?)
 		if action == "Replay" then
 			if p:GetAttribute("ReplayVoted") or not full() or not replicated:GetAttribute("ReplayAvailable") then return end
 			p:SetAttribute("ReplayVoted",true)
+			Analytics.event(p,"Voted")
 			if votes(replicated) == Teams.ExpectedPlayers() then reset(true) end
 		elseif action == "ChangeMode" or action == "Village" or (action == "Search"
 			and (replicated:GetAttribute("FinishReason") == "Cancelled" or replicated:GetAttribute("FinishReason") == "Empty")) then
@@ -422,6 +438,10 @@ function MatchService.Start(arrivals: {Player}?)
 				spacing = MinionConfig.UpdateInterval / phases
 				phase, cycleStart = phases + 1, 0
 				Teams.BeginCombat()
+				Analytics.begin(current.roundId,layout.id,current.startedAt)
+				for _,p in Players:GetPlayers() do
+					if Teams.IsParticipant(p) then Analytics.event(p,"Battle") end
+				end
 				Damage.SetEnabled(true)
 				if workspace:GetAttribute("TrainingSize") then
 					local human = Teams.Host()

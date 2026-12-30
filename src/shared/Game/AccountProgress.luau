@@ -150,6 +150,28 @@ local function levelInfo(curve:{[number]:number}, total:number, base:number)
 	return level, if need==0 then 0 else total-curve[level], need
 end
 
+local function rankAt(level:number):number
+	local rank=1
+	while Config.Ranks[rank+1] and level>=Config.Ranks[rank+1].level do rank+=1 end
+	return rank
+end
+
+-- Lightweight projection for settlement events. Do not build the roster,
+-- cosmetics, daily UI and strings inside an UpdateAsync callback.
+function Progress.totals(p:State, hero:string)
+	local level=levelInfo(Config.Account,p.xp,1)
+	local mastery=levelInfo(Config.Mastery,p.mastery[hero] or 0,0)
+	return {xp=p.xp,coins=p.coins,level=level,rank=rankAt(level),mastery=mastery}
+end
+
+function Progress.rewards(grant:Grant):(number,number)
+	local daily=0
+	for _,task in Config.Daily do
+		if table.find(grant.unlocks,task.id) then daily+=1 end
+	end
+	return daily,#grant.unlocks-daily
+end
+
 local function taskView(tasks:{Task}, values:Counts)
 	local rows = {}
 	for _,t in tasks do
@@ -175,8 +197,7 @@ end
 
 function Progress.snapshot(p:State, now:number)
 	local level,xp,need = levelInfo(Config.Account,p.xp,1)
-	local rank = 1
-	while Config.Ranks[rank+1] and level >= Config.Ranks[rank+1].level do rank+=1 end
+	local rank = rankAt(level)
 	local following = Config.Ranks[rank+1]
 	local roster = {}
 	for _,id in heroIds do

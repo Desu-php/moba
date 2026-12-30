@@ -164,6 +164,13 @@ assert(returned.Character:GetPivot().Position==64 and not returned.Character:Get
 assert(returned.Character:GetAttribute("Ready_NejiPalm")==cooldown)
 print("PASS replacement Player at 59.99s, first replicated profile, wallet, KDA, equipment and delayed load")
 
+local duplicate=join(9)
+assert(duplicate.sentBack and not Teams.IsParticipant(duplicate))
+leave(duplicate)
+assert(Teams.IsParticipant(returned) and Teams.Count()==2 and not Teams.Snapshot(9))
+assert(Economy.GetGold(returned)==25 and not Directory.accepts(returned,1,now))
+print("PASS removing a duplicate arrival cannot evict the connected owner")
+
 local function die(p)
 	local hp=p.Character.fighter.humanoid
 	hp.Health=0

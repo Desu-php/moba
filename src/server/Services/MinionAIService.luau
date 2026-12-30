@@ -1,5 +1,6 @@
 --!strict
 local KunaiSlow=require(script.Parent.KunaiSlow)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Targets = require(script.Parent.AbilityTargetService)
 local Strike = require(script.Parent.NpcStrike)
@@ -20,6 +21,7 @@ export type Minion = {
 	stats: Config.Stats, route: { Vector3 }, waypoint: number, target: Model?, mode: string,
 	nextAttack: number, spawnedAt: number, deadAt: number?, lastPosition: Vector3,
 	progressAt: number, recoveries: number, recoveryUntil: number, recoveryGoal: Vector3?,
+	recoveryPending: boolean?,
 	aimTarget: BasePart?, attackDelay: number?,
 	projectedAt: Vector3?, segment: number, fraction: number, road: Vector3,
 	serial: number, combatTarget: Model?, combatOffset: Vector3?,
@@ -471,6 +473,10 @@ local function move(npc: Minion, goal: Vector3, now: number, closeGap: boolean?)
 	setMode(npc, "Moving")
 	local displacement = (npc.root.Position - npc.lastPosition) * Vector3.new(1, 0, 1)
 	if displacement.Magnitude >= Config.ProgressDistance then
+		if npc.recoveryPending then
+			npc.recoveryPending = nil
+			CombatMetrics.recovery("Moved")
+		end
 		npc.lastPosition = npc.root.Position; npc.progressAt = now
 	end
 	local congestion = collectNeighbors(npc)
@@ -498,6 +504,7 @@ local function move(npc: Minion, goal: Vector3, now: number, closeGap: boolean?)
 				if offset then offset.Magnitude else -1, tostring(npc.root.Anchored))
 		end
 		if npc.recoveries > Config.MaxRecoveryAttempts then
+			CombatMetrics.recovery("Despawn")
 			warn(string.format("[Minions] Despawn stuck %s lane=%s waypoint=%d", npc.model.Name, npc.lane, npc.waypoint)..details)
 			AI.Remove(npc.model); return
 		end
@@ -506,6 +513,8 @@ local function move(npc: Minion, goal: Vector3, now: number, closeGap: boolean?)
 		if side.Magnitude > 0.01 then side = side.Unit else side = Vector3.zAxis end
 		npc.recoveryGoal = npc.root.Position + side * Config.RecoveryOffset * (if npc.recoveries % 2 == 1 then 1 else -1)
 		npc.recoveryUntil = now + 1
+		npc.recoveryPending = true
+		CombatMetrics.recovery("Attempt")
 		warn(string.format("[Minions] Recovery %d/%d: %s %s", npc.recoveries, Config.MaxRecoveryAttempts, npc.model.Name, npc.lane)..details)
 	end
 	local destination=if now<npc.passUntil and npc.passGoal then npc.passGoal

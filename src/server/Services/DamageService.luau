@@ -1,5 +1,7 @@
 --!strict
 local Arena=require(script.Parent.ArenaService)
+local Players = game:GetService("Players")
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local ArenaRules=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Teams = require(script.Parent.TeamService)
@@ -138,7 +140,7 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 		humanoid=hp
 	end
  local now = workspace:GetServerTimeNow()
- if (target:GetAttribute("ArenaShield") or 0)>now then return 0 end
+ if ((target:GetAttribute("ArenaShield") or 0) :: number)>now then return 0 end
  local victimKind=target:GetAttribute("EntityKind")
  local hero=victimKind=="Hero"
  local farm=victimKind=="Minion" and ((target:GetAttribute("CampTier") or 0) :: number)<4
@@ -178,18 +180,23 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
  end
  -- Snapshot before incoming modifiers, armor and overkill clipping.
  local criticalAmount = if critical then amount else nil
+ local incomingPower = amount
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
   elseif DamageService.IsMagical(kind) then amount*=.7 end
  end
-	if ArenaRules.active(attacker,1,now) then amount*=1.15 end
+	if ArenaRules.active(attacker,1,now) then amount*=1.15; incomingPower*=1.15 end
 	local unblocked=amount
 	if ArenaRules.active(target,5,now) then amount*=.8 end
 	local modifier=incoming[tostring(target:GetAttribute("HeroId"))];if modifier then amount=modifier(target,amount,kind,attacker) end
  for _,handler in globalIncoming do amount=handler(target,amount,kind) end
 	local before = humanoid.Health
-	if attacker:GetAttribute("NativeNarutoClone") == true then amount *= (attacker:GetAttribute("OutgoingDamageMultiplier") :: number) end
+	if attacker:GetAttribute("NativeNarutoClone") == true then
+		local multiplier = attacker:GetAttribute("OutgoingDamageMultiplier") :: number
+		amount *= multiplier
+		incomingPower *= multiplier
+	end
 	if target:GetAttribute("NativeNarutoClone") == true then amount *= (target:GetAttribute("IncomingDamageMultiplier") :: number) end
 	local stats = Stats.GetForModel(target)
  if stats and kind=="Attack" then amount *= 1 - stats.BasicAttackReduction end
@@ -212,12 +219,33 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 		local match = Teams.GetState()
 		if match then amount *= Pacing.structureDamage(Pacing.elapsed(match.phase, match.startedAt, workspace:GetServerTimeNow())) end
 	end
+	local reduction = math.max(0, incomingPower-amount)
 	amount=math.min(amount,damageCap or math.huge)
+	local beforeShield = amount
  if hero then amount=Equipment.absorb(target,amount,DamageService.IsMagical(kind),kind=="Attack",now) end
  humanoid:TakeDamage(math.min(amount,before))
 	local dealt = math.max(0, before - humanoid.Health)
+	-- Report mitigation separately from HP lost. Overkill and per-cast caps
+	-- cannot inflate shields. A fully absorbed hit still counts as protection.
+	if hero then
+		local victim = Players:GetPlayerFromCharacter(target)
+		if victim then
+			CombatMetrics.received(victim.UserId, dealt, reduction + math.max(0, beforeShield-amount))
+		end
+	end
 	if target:GetAttribute("Arena") and dealt>0 then Arena.hit(attacker,target,dealt,unblocked-amount,now) end
 	if dealt > 0 then
+		if kind == "Attack" and attacker:GetAttribute("EntityKind") == "Hero" then
+			local owner = Players:GetPlayerFromCharacter(attacker)
+			if owner then CombatMetrics.attack(owner.UserId, now) end
+		elseif hero and attacker:GetAttribute("EntityKind") == "Summon" then
+			local owner = attacker:GetAttribute("SummonOwner")
+			if typeof(owner) == "number" and not attacker:GetAttribute("TrainingBotId") then
+				local clone = attacker:GetAttribute("NativeNarutoClone") or attacker:GetAttribute("HeroClone")
+					or attacker:GetAttribute("NativeMeditationClone") or attacker:HasTag("MadaraWoodClone")
+				CombatMetrics.summon(owner, clone == true, dealt)
+			end
+		end
   if hero then Equipment.threshold(target,humanoid,before,now) end
   Equipment.contact(attacker,target,kind=="Attack",spellHit,now)
   if source and source.Wound>0 and hero and ((target:GetAttribute("WoundedUntil") or 0) :: number)<now+2.8 then

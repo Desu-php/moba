@@ -63,6 +63,7 @@ local function actor(kind,team,id)
 end
 local state={roundId=4,phase="InProgress"}
 local modules={
+	CombatMetrics=require("../src/server/Services/CombatMetrics"),
 	TeamService={GetState=function() return state end,GetId=function(m) return m.TeamId end,
 		IsParticipant=yes,IsNeutral=no,IsActive=yes,IsEnemy=function(a,b) return a.TeamId~=b.TeamId end},
 	ArenaService={hit=noop},
@@ -102,6 +103,11 @@ local last
 modules.CombatLifeService.Died.Event:Connect(function(e) death+=1;last=e end)
 modules.CombatLifeService.SummonKilled.Event:Connect(function() bounties+=1 end)
 for _,arena in {false,true} do
+	local totals={}
+	modules.CombatMetrics.begin(4,if arena then "Arena" else "SingleLane",now,function(id,key,value)
+		totals[id]=totals[id] or {}
+		totals[id][key]=(totals[id][key] or 0)+value
+	end)
 	local blue,red=if arena then "Arena_1" else "Blue",if arena then "Arena_2" else "Red"
 	local owner,foe=actor("Hero",blue,1),actor("Hero",red,2)
 	local summon,clone=actor("Summon",blue,1),actor("Summon",blue,1)
@@ -165,6 +171,8 @@ for _,arena in {false,true} do
 		end
 	end
 	local beforeKills,beforeBounties=death,bounties
+	assert(damage.ApplyAttack(owner,hp,120)==75)
+	assert(totals[1].FirstAttack==totals[1].FirstAction and not totals[1].SummonDamage)
 	hp.Health=1
 	assert(damage.ApplyAttack(clone,hp,120)==1)
 	hp.Died:Fire()
@@ -178,5 +186,9 @@ for _,arena in {false,true} do
 	flush()
 	assert(death==beforeKills+1 and bounties==beforeBounties+1,"summon bounty cannot create a hero death")
 	modules.CombatLifeService.Reset()
+	modules.CombatMetrics.finish(4,1)
+	assert(totals[1].CloneDamage==23.5 and totals[1].SummonDamage==265)
+	assert(totals[2].DamageTaken==363.5+(if arena then 30 else 0))
+	assert(totals[2].Protected==167+(if arena then 10 else 0),"clone multiplier and overkill cannot count as mitigation")
 	print("PASS",if arena then "Arena" else "SingleLane","summon 100/75, spell 90, clone 22.5, armor, guards, burn, owner and duplicate death")
 end

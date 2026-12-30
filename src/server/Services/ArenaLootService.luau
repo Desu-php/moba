@@ -1,6 +1,7 @@
 --!strict
 -- One session per round. The replicated values are presentation only.
 local Players=game:GetService("Players")
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Shared=game.ReplicatedStorage.Shared
 local items=require(Shared.Config.ItemConfig).Items
 local L=require(Shared.Game.ArenaLoot)
@@ -91,6 +92,8 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
  local function release(uid:number,now:number,pos:Vector3,incoming:Drop?):boolean
   local slot=held[uid]
   if not slot then return false end
+  -- credit() advances the legendary timer. Capture the full holding interval first.
+  if not board[uid].bot then CombatMetrics.release(uid,slot.id,now-slot.since,true) end
   local legendary=credit(uid,now)
   slot.model:SetAttribute("ArenaGearToken",nil)
   slot.model:SetAttribute("ArenaGearRegen",nil)
@@ -130,6 +133,7 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   Effects.attachArena(m,d.memory)
   m:SetAttribute("ArenaShield",nil)
   if p then
+   CombatMetrics.pickup(uid,d.id,L.Tier[d.id],slot ~= nil)
    Progress.Publish(p)
    Stats.RecalculateStats(p)
    if slot and workspace:GetAttribute("TrainingSize") then
@@ -192,7 +196,11 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
  function session.close(at:number?)
   if closed then return end
   closed=true
-  for uid in held do credit(uid,math.min(finish,at or workspace:GetServerTimeNow())) end
+  local untilAt=math.min(finish,at or workspace:GetServerTimeNow())
+  for uid,slot in held do
+   if not board[uid].bot then CombatMetrics.release(uid,slot.id,untilAt-slot.since,false) end
+   credit(uid,untilAt)
+  end
   folder:Destroy()
   table.clear(held)
   table.clear(drops)

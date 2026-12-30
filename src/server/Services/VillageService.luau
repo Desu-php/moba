@@ -11,11 +11,21 @@ local CrossServer = require(script.Parent.CrossServerQueue)
 local Queue = require(Shared.Game.VillageQueue)
 local Party = require(script.Parent.VillageParty)
 
-local Village = {}
+local Village = {observe = function(_p:Player, _key:string, _value:any?) end}
 local blocked: {[Player]: string} = {}
 local searching: {[Player]: string} = {}
-local checkingRejoin: {[Player]: boolean} = {}
+type Probe = {deadline: number, nextAt: number, graceEnds: number, interval: number, busy: boolean,
+	request: number, timeout: number, manualAfter: number, nonce: string?}
+type Journey = {kind: "Village" | "Party" | "Match", intent: any?, target: string?, users: {number}?,
+	training: number?, expires: number?}
+type Retry = {journey: Journey, party: string, token: number}
+local probes: {[Player]: Probe} = {}
+local retries: {[Player]: Retry} = {}
+local continuing: {[Player]: {users: {number}, deadline: number}} = {}
+local declined: {[Player]: string} = {}
+local retryId = 0
 local privateHub = false
+local arrivalClosed = false
 local function matchServer(): boolean
 	return not privateHub and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
 end
@@ -82,7 +92,7 @@ local function entrance(player: Player): SpawnLocation
 		spawn.Parent = bounds
 	end
 	assigned[player] = spawn
-	return spawn
+	return assert(spawn)
 end
 
 local function freeEntrance(player: Player)
@@ -106,7 +116,8 @@ end
 local function clear(player: Player)
 	vacate(player)
 	searching[player] = nil
-	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueSide","QueueStatus"} do
+	retries[player],continuing[player] = nil,nil
+	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueSide","QueueStatus","QueueRetry"} do
 		set(player,key,nil)
 	end
 end
@@ -140,10 +151,20 @@ local function describe(p: Player, mode: string, size: number, training: boolean
 	set(p,"QueueSince",workspace:GetServerTimeNow())
 end
 
-local function failed(player: Player)
-	if player.Parent ~= Players or not player:GetAttribute("InVillage") then return end
-	set(player,"QueueStatus","Retry")
-	set(player,"QueueMessage","Не удалось перейти на сервер")
+-- The failed member can retry independently of members already in transit.
+-- The client supplies only a button action and a single-use prompt number.
+local function failure(group: {Player}, journey: Journey): (Player) -> ()
+	local parties: {[Player]: string} = {}
+	for _, p in group do parties[p] = Party.id(p) end
+	return function(player: Player)
+		if player.Parent ~= Players or not player:GetAttribute("InVillage")
+			or player:GetAttribute("QueueStatus") ~= "Departing" then return end
+		retryId += 1
+		retries[player] = {journey=journey, party=parties[player], token=retryId}
+		set(player,"QueueRetry",retryId)
+		set(player,"QueueMessage","Не удалось перейти на сервер")
+		set(player,"QueueStatus","Retry")
+	end
 end
 
 -- A results timeout or a cancelled arrival can release several players in the
@@ -159,13 +180,30 @@ local function rememberSide(intent: any, p: Player, side: any)
 	end
 end
 
+local function sendHome(group: {Player}, intent: any?)
+	if intent and intent.action == "Search" and not intent.roster then
+		local id = Party.id(group[1])
+		if id ~= "" then
+			intent.roster = {}
+			for _, member in Players:GetPlayers() do
+				if Party.id(member) == id then table.insert(intent.roster,member.UserId) end
+			end
+		end
+	end
+	Transport.returnToVillage(group,failure(group,{kind="Village",intent=intent}),intent)
+end
+
 local function returnGroup(group: {Player}, intent: any?)
 	for _, p in group do
+		if intent and intent.action == "Search" then
+			describe(p,intent.mode,intent.size,false)
+			set(p,"QueueSide",if intent.sides then intent.sides[tostring(p.UserId)] else nil)
+		end
 		p:SetAttribute("QueueStatus","Departing")
 		freeze(p,true)
 	end
 	local id = if #group == 1 then Party.id(group[1]) else ""
-	if id == "" then Transport.returnToVillage(group,failed,intent); return end
+	if id == "" then sendHome(group,intent); return end
 	local key = id .. "/" .. (if intent then intent.action.."/"..intent.mode.."/"..intent.size else "")
 	local pending = returning[key]
 	if pending then
@@ -182,34 +220,105 @@ local function returnGroup(group: {Player}, intent: any?)
 		for _, p in batch.members do
 			if p.Parent == Players and p:GetAttribute("QueueStatus") == "Departing" then table.insert(online,p) end
 		end
-		if #online > 0 then Transport.returnToVillage(online,failed,batch.intent) end
+		if #online > 0 then sendHome(online,batch.intent) end
+	end)
+end
+
+local function hideOffer(p: Player)
+	set(p,"RejoinMode",nil)
+	set(p,"RejoinEnds",nil)
+	if p:GetAttribute("QueueMessage") == "Не удалось вернуться в матч" then set(p,"QueueMessage",nil) end
+end
+
+-- The original server can still be executing PlayerRemoving. Poll only for
+-- one return window. A route always carries the original absolute deadline.
+local function checkOffer(p: Player, probe: Probe, clicked: boolean, now: number)
+	probe.request += 1
+	probe.busy,probe.timeout = true,now+8
+	local request = probe.request
+	if clicked then
+		Village.observe(p,"ReturnAttempt",nil)
+		probe.manualAfter = now+1
+		set(p,"RejoinBusy",true)
+	end
+	task.spawn(function()
+		local route, status = Directory.lookup(p)
+		if probes[p] ~= probe or probe.request ~= request or p.Parent ~= Players or not p:GetAttribute("InVillage") then return end
+		probe.busy = false
+		if status=="Unavailable" then Village.observe(p,"Memory","Route") end
+		local at = workspace:GetServerTimeNow()
+		local previous = probe.nonce
+		if route and route.expires > at then
+			probe.nonce = route.nonce
+			probe.interval = 6
+			probe.deadline = route.expires
+			if p:GetAttribute("QueueMessage")=="Не удалось вернуться в матч" then set(p,"QueueMessage",nil) end
+			set(p,"RejoinMode",route.mode)
+			set(p,"RejoinEnds",route.expires)
+		elseif status ~= "Unavailable" or ((p:GetAttribute("RejoinEnds") :: number?) or 0) <= at then
+			probe.nonce = nil
+			hideOffer(p)
+		end
+		probe.nextAt = if probe.deadline-at > 1 then math.min(at+probe.interval,probe.deadline-1) else probe.deadline
+		probe.interval = math.min(6,probe.interval*2)
+		if not clicked then return end
+		if not route or route.expires <= at or previous ~= route.nonce or p:GetAttribute("QueueStatus") then
+			set(p,"RejoinBusy",nil)
+			Village.observe(p,"ReturnOutcome",status or "Missing")
+			if status == "Unavailable" then set(p,"QueueMessage","Не удалось вернуться в матч") end
+			return
+		end
+		freeze(p,true)
+		Transport.rejoin(p,route,function(player)
+			Village.observe(player,"ReturnOutcome","Teleport")
+			if not player:GetAttribute("InVillage") then return end
+			set(player,"RejoinBusy",nil)
+			set(player,"QueueMessage","Не удалось вернуться в матч")
+			freeze(player,false)
+		end)
 	end)
 end
 
 local function offer(p: Player)
 	if Run:IsStudio() then return end
-	checkingRejoin[p] = true
-	task.spawn(function()
-		local route = Directory.lookup(p)
-		if not route then
-			-- Joining a village can race the old server's PlayerRemoving write.
-			task.wait(2)
-			if p.Parent == Players and p:GetAttribute("InVillage") then route = Directory.lookup(p) end
+	local now = workspace:GetServerTimeNow()
+	local probe: Probe = {deadline=now+Directory.window,nextAt=now,graceEnds=now+3,interval=1,busy=false,request=0,timeout=0,manualAfter=0}
+	probes[p] = probe
+	checkOffer(p,probe,false,now)
+end
+
+local function pollOffers(now: number)
+	for p, probe in probes do
+		if probe.busy and now >= probe.timeout then
+			probe.request += 1
+			probe.busy,probe.nextAt = false,now+1
+			set(p,"RejoinBusy",nil)
 		end
-		checkingRejoin[p] = nil
-		if route and p.Parent == Players and p:GetAttribute("InVillage") then
-			set(p,"RejoinMode",route.mode)
-			set(p,"RejoinEnds",route.expires)
+		if now >= probe.deadline then
+			if probe.busy then set(p,"RejoinBusy",nil) end
+			probes[p] = nil
+			hideOffer(p)
+		elseif not probe.busy and now >= probe.nextAt and not p:GetAttribute("RejoinBusy")
+			and (not p:GetAttribute("QueueStatus") or p:GetAttribute("QueueStatus")=="Searching") then
+			checkOffer(p,probe,false,now)
 		end
-	end)
+	end
 end
 
 local function applyIntent(p: Player, intent: any)
 	if typeof(intent) ~= "table" then return end
+	if intent.action == "Party" and typeof(intent.choices) == "table" then
+		intent = intent.choices[tostring(p.UserId)]
+		if typeof(intent) ~= "table" then return end
+	end
 	if intent.action == "ChangeMode" then
 		set(p,"SuggestedMode",if intent.mode == "Arena" then "SingleLane" else "Arena")
 	elseif intent.action == "Search" and typeof(intent.mode) == "string" and typeof(intent.size) == "number"
 		and Sizes.valid(intent.mode,intent.size) then
+		if typeof(intent.roster) == "table" and #intent.roster > 1 then
+			if Party.id(p) == "" or not table.find(intent.roster,p.UserId) then return end
+			continuing[p] = {users=intent.roster, deadline=workspace:GetServerTimeNow()+45}
+		end
 		set(p,"SearchAfterLoad",intent.mode)
 		set(p,"SearchSize",intent.size)
 		local side = if typeof(intent.sides) == "table" then intent.sides[tostring(p.UserId)] else nil
@@ -232,16 +341,17 @@ end
 
 function Village.enter(player: Player)
 	player.RespawnLocation = entrance(player)
-	if player:GetAttribute("QueueStatus") ~= "Departing" then clear(player) end
+	-- A results reset may run while the first player is still retrying.
+	if player:GetAttribute("QueueStatus") ~= "Departing" and not retries[player] then clear(player) end
 	player:SetAttribute("InVillage",true)
 	if player:GetAttribute("ArrivalUsed") then return end
 	local join = player:GetJoinData()
 	local internal = join.SourceGameId == game.GameId and join.SourcePlaceId == game.PlaceId
 		and typeof(join.TeleportData) == "table"
-	if internal and (join.TeleportData :: any).partyVillage == true and not gathering
+	if internal and (join.TeleportData :: any).partyVillage == true and not gathering and not arrivalClosed
 		and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then privateHub = true end
 	local mode, count, training, ticket, users = Transport.arrival(player)
-	if mode and count and ticket and users and not privateHub then
+	if mode and count and ticket and users and not privateHub and not arrivalClosed then
 		player:SetAttribute("ArrivalUsed",true)
 		local group = gathering
 		if not group then
@@ -291,8 +401,9 @@ end
 
 function Village.lock(player: Player)
 	freeEntrance(player)
+	probes[player],declined[player] = nil,nil
 	player:SetAttribute("InVillage", nil)
-	for _, key in {"RejoinMode","RejoinEnds","SuggestedMode","SearchAfterLoad","SearchSize","SearchSide"} do set(player,key,nil) end
+	for _, key in {"RejoinMode","RejoinEnds","RejoinBusy","SuggestedMode","SearchAfterLoad","SearchSize","SearchSide"} do set(player,key,nil) end
 	clear(player)
 	freeze(player,true)
 end
@@ -306,18 +417,22 @@ local function readyRoot(player: Player): BasePart?
 	return root
 end
 
-local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?)
+local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?, deadline: number?)
 	if Run:IsStudio() then
+		for _,p in group do Village.observe(p,"Matched",nil) end
 		launch(mode,group,training,users)
 		return
 	end
 	for _, player in group do
+		Village.observe(player,"Matched",nil)
 		searching[player] = nil
 		set(player,"QueueCount",player:GetAttribute("QueueSize"))
 		set(player,"QueueStatus","Departing")
 		freeze(player,true)
 	end
-	Transport.depart(mode,group,failed,users,reservation,training)
+	local expires = deadline or workspace:GetServerTimeNow()+35
+	local retry: Journey = {kind="Match",target=reservation,users=users,training=training,expires=expires}
+	Transport.depart(mode,group,failure(group,retry),users,reservation,training,expires)
 end
 
 function Village.returnToHub()
@@ -329,6 +444,7 @@ local function cancel(player: Player)
 	queue:leave(player)
 	for other, key in searching do
 		if other == player or (id ~= "" and key == id) then
+			Village.observe(other,"Cancel",nil)
 			queue:leave(other)
 			if other.Parent == Players then Village.release(other) else searching[other] = nil end
 		end
@@ -341,8 +457,51 @@ local function validGroup(members: {Player}): boolean
 	for _, member in members do
 		if searching[member] ~= id or member:GetAttribute("QueueStatus") ~= "Searching"
 			or not member:GetAttribute("InVillage") then return false end
+		local expected = continuing[member]
+		if expected then
+			if #expected.users ~= #members then return false end
+			for _, p in members do if not table.find(expected.users,p.UserId) then return false end end
+		end
 	end
 	return Party.valid(id,members)
+end
+
+local function resolveFailure(player: Player, action: unknown, token: unknown)
+	local retry = retries[player]
+	if not retry or token ~= retry.token or (action ~= "Retry" and action ~= "Cancel") then return end
+	retries[player] = nil
+	set(player,"QueueRetry",nil)
+	set(player,"QueueMessage",nil)
+	local journey = retry.journey
+	local same = Party.id(player) == retry.party
+	if action == "Cancel" or not same then
+		if matchServer() then
+			clear(player)
+			returnGroup({player})
+		else
+			if journey.kind == "Party" then declined[player] = Party.id(player) end
+			Village.release(player)
+		end
+	elseif journey.kind == "Village" then
+		returnGroup({player},journey.intent)
+	elseif journey.kind == "Party" then
+		-- The former target may have filled or expired. Re-elect and let the
+		-- regular co-location path move this member, keeping their consent.
+		Party.invalidate(retry.party)
+		Village.release(player)
+		applyIntent(player,journey.intent)
+	else
+		local mode = player:GetAttribute("QueueMode") :: string
+		if journey.training or (journey.expires or 0) > workspace:GetServerTimeNow() then
+			dispatch(mode,{player},journey.users,journey.target,journey.training,if journey.training then nil else journey.expires)
+		else
+			-- An expired reservation must never open another copy of that match.
+			local intent = {action="Search",mode=mode,size=player:GetAttribute("QueueSize")}
+			rememberSide(intent,player,player:GetAttribute("QueueSide"))
+			Village.release(player)
+			applyIntent(player,intent)
+		end
+	end
 end
 
 function Village.attach(folder: Folder, startGroup: StartGroup)
@@ -356,52 +515,41 @@ function Village.attach(folder: Folder, startGroup: StartGroup)
 	end,validGroup)
 	Players.PlayerRemoving:Connect(function(player)
 		freeEntrance(player)
-		checkingRejoin[player] = nil
+		probes[player],retries[player],declined[player],continuing[player] = nil,nil,nil,nil
 		vacate(player)
 		cancel(player)
 	end)
 	local rejoin = Instance.new("RemoteEvent")
 	rejoin.Name = "Rejoin"
 	rejoin.OnServerEvent:Connect(function(p: Player)
-		if not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") or p:GetAttribute("RejoinBusy")
-			or ((p:GetAttribute("RejoinEnds") :: number?) or 0) <= workspace:GetServerTimeNow() then return end
-		set(p,"RejoinBusy",true)
-		local route = Directory.lookup(p)
-		if p.Parent ~= Players then return end
-		if not route or not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") then
-			set(p,"RejoinBusy",nil)
-			set(p,"RejoinEnds",nil)
-			return
-		end
-		freeze(p,true)
-		Transport.rejoin(p,route,function(player)
-			set(player,"RejoinBusy",nil)
-			set(player,"QueueMessage","Не удалось вернуться в матч")
-			freeze(player,false)
-		end)
+		local probe = probes[p]
+		local now = workspace:GetServerTimeNow()
+		if not probe or probe.busy or now < probe.manualAfter or not p:GetAttribute("InVillage")
+			or p:GetAttribute("QueueStatus") or p:GetAttribute("RejoinBusy")
+			or ((p:GetAttribute("RejoinEnds") :: number?) or 0) <= now then return end
+		checkOffer(p,probe,true,now)
 	end)
 	rejoin.Parent = lobby
 	local leave = Instance.new("RemoteEvent")
 	leave.Name = "Leave"
-	leave.OnServerEvent:Connect(function(player: Player)
+	leave.OnServerEvent:Connect(function(player: Player, action: unknown, token: unknown)
 		if not player:GetAttribute("InVillage") then return end
 		local status = player:GetAttribute("QueueStatus")
 		if not Queue.canLeave(status) then return end
-		if status == "Searching" then
-			cancel(player)
-		elseif matchServer() then
-			returnGroup({player})
-		else
-			Village.release(player)
-		end
+		if status == "Retry" then resolveFailure(player,action,token)
+		elseif status == "Searching" and action == nil then cancel(player) end
 	end)
 	leave.Parent = lobby
 end
 
 function Village.stop()
 	gathering = nil
+	if matchServer() then arrivalClosed = true end
 	table.clear(blocked)
 	table.clear(searching)
+	table.clear(probes)
+	table.clear(continuing)
+	table.clear(declined)
 	Party.clear()
 	queue:clear()
 end
@@ -414,7 +562,9 @@ local function updateParty(group: Party.Group, now: number)
 	local conflict = false
 	for _, p in members do
 		local status = p:GetAttribute("QueueStatus")
-		if checkingRejoin[p] or p:GetAttribute("RejoinBusy") or ((p:GetAttribute("RejoinEnds") :: number?) or 0) > now
+		local probe = probes[p]
+		if (probe and (probe.busy or now < probe.graceEnds)) or declined[p] == Party.id(p)
+			or p:GetAttribute("RejoinBusy") or ((p:GetAttribute("RejoinEnds") :: number?) or 0) > now
 			or (status and status ~= "Searching") then canMove = false end
 		if not searching[p] then continue end
 		if not first then first = p
@@ -427,16 +577,28 @@ local function updateParty(group: Party.Group, now: number)
 	-- the offer is used or expires. Keep a common search choice across the hop.
 	local target = group.target
 	if target and canMove and target ~= game.JobId and target ~= game.PrivateServerId then
-		local intent = if first and not conflict and ready == #members
-			then {action="Search",mode=first:GetAttribute("QueueMode"),size=first:GetAttribute("QueueSize")} else nil
+		-- A member who hasn't chosen a circle must never be enrolled by a
+		-- teammate. Preserve the individual choices across a split arrival.
+		local choices: {[string]: any} = {}
 		for _, p in members do
-			rememberSide(intent,p,p:GetAttribute("QueueSide"))
+			local mode = if searching[p] then p:GetAttribute("QueueMode") else p:GetAttribute("SearchAfterLoad")
+			if mode then
+				local size = if searching[p] then p:GetAttribute("QueueSize") else p:GetAttribute("SearchSize")
+				local expected = continuing[p]
+				local choice = {action="Search",mode=mode,size=size,roster=if expected then expected.users else group.roster}
+				rememberSide(choice,p,p:GetAttribute("QueueSide") or p:GetAttribute("SearchSide"))
+				choices[tostring(p.UserId)] = choice
+				set(p,"SearchAfterLoad",nil)
+				set(p,"SearchSide",nil)
+				set(p,"SearchSize",nil)
+			end
 			queue:leave(p)
 			clear(p)
 			set(p,"QueueStatus","Departing")
 			freeze(p,true)
 		end
-		Transport.toVillageInstance(members,target,failed,group.reserved,intent)
+		local intent = if next(choices) then {action="Party",choices=choices} else nil
+		Transport.toVillageInstance(members,target,failure(members,{kind="Party",intent=intent}),group.reserved,intent)
 		return
 	end
 
@@ -453,6 +615,8 @@ local function updateParty(group: Party.Group, now: number)
 			hint = string.format("Пати %d/%d  ·  %s",ready,#members,mode)
 		elseif not queue:joinGroup(members,first:GetAttribute("QueueMode") :: string,size) then
 			hint = "Проверяем состав пати…"
+		else
+			for _, p in members do continuing[p] = nil end
 		end
 	end
 	for _, p in members do
@@ -471,11 +635,13 @@ end
 -- Claim before any yielding operation. A second avatar on this footprint
 -- remains mobile and must leave it before it can trigger another attempt.
 local function claim(p: Player, root: BasePart, id: string, pad: Config.Pad)
+	declined[p] = nil
 	lobby:SetAttribute(id,p.UserId)
 	set(p,"QueuePad",id)
 	set(p,"QueueSide",pad.Side)
 	set(p,"QueueMessage",nil)
 	describe(p,pad.Mode,pad.Size,pad.Training)
+	Village.observe(p,"Queue",{mode=pad.Mode,size=pad.Size,side=pad.Side,bots=pad.Training})
 	freeze(p,true)
 	seatAvatar(root,pad)
 	if pad.Training then
@@ -501,12 +667,14 @@ local function resume(p: Player, root: BasePart, mode: string)
 	end
 	-- A transfer can land in an already occupied village. Never silently
 	-- put the returning player on the opposite team or share a footprint.
+	continuing[p] = nil
 	set(p,"QueueMessage","Место занято · выбери свободный круг")
 end
 
 function Village.update(now: number)
 	if now < nextSample then return end
 	nextSample = now + Config.PollInterval
+	pollOffers(now)
 	local players = Players:GetPlayers()
 	set(lobby,"Visitors",#players)
 	local ticket = gathering
@@ -521,8 +689,11 @@ function Village.update(now: number)
 			launch(ticket.mode,ready,ticket.training,ticket.users)
 		elseif now >= ticket.deadline then
 			gathering = nil
+			arrivalClosed = true
 			-- Only participants who finished loading may continue searching.
 			for _, p in players do
+				if p:GetAttribute("QueueStatus") ~= "Gathering" then continue end
+				Village.observe(p,"Aborted","ArrivalTimeout")
 				local intent = if table.find(ready,p) and not ticket.training then
 					{action="Search",mode=ticket.mode,size=ticket.count} else nil
 				rememberSide(intent,p,p:GetAttribute("QueueSide"))
@@ -557,7 +728,8 @@ function Village.update(now: number)
 		end
 	end
 	for player, id in searching do
-		if Party.id(player) ~= id then cancel(player) end
+		local expected = continuing[player]
+		if Party.id(player) ~= id or (expected and now >= expected.deadline) then cancel(player) end
 	end
 	for _, p in players do
 		if searching[p] == "" then

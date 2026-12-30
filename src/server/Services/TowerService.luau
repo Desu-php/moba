@@ -1,5 +1,6 @@
 --!strict
 local Targets = require(script.Parent.AbilityTargetService)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players = game:GetService("Players")
 local Config = require(Shared.Config.TowerConfig)
@@ -72,6 +73,7 @@ local function refreshProtection()
 end
 local function destroy(tower: Tower)
 	if not Rules.destroy(tower.logic) then return end
+	CombatMetrics.objective(currentRound, "Tower", workspace:GetServerTimeNow())
 	table.clear(tower.flights)
 	local record = tower.structure
 	record.model:SetAttribute("IsDestroyed", true); mode(tower, "Destroyed")
@@ -322,12 +324,14 @@ end
 
 -- A player may request an attack order, never choose which unit tanks the next shot.
 local nextOrder: {[Player]: number} = setmetatable({}, {__mode="k"}) :: any
-function Service.Order(player: Player, victim: any)
+function Service.Order(player: Player, target: unknown)
 	local now = workspace:GetServerTimeNow()
 	if now < (nextOrder[player] or 0) then return end
 	nextOrder[player] = now+.1
 	local actor = player.Character
-	if not actor or typeof(victim) ~= "Instance" or not victim:IsA("Model") or victim == actor
+	if not actor or typeof(target) ~= "Instance" then return end
+	local victim = target :: Instance
+	if not victim:IsA("Model") or victim == actor
 		or not Config.Targets[tostring(victim:GetAttribute("EntityKind"))] or not Damage.CanAct(actor)
 		or actor:GetAttribute("CombatState") == "Stunned" or ((actor:GetAttribute("SleepUntil") or 0) :: number)>now
 		or not Damage.CanUseBasicAttack(actor) or not Damage.CanAct(victim) or Teams.IsNeutral(victim)

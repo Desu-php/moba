@@ -263,7 +263,7 @@ local HEAD = Color3.fromRGB(38,137,215)
 local JAW = Color3.fromRGB(33,88,167)
 local function dragon(scope: Core.Scope, template: MeshPart?, frame: CFrame, scale: number, age: number, dive: number)
 	local function pos(x: number, y: number, z: number): Vector3
-		return frame:PointToWorldSpace(Vector3.new(x,y,z)*scale)
+		return (frame:PointToWorldSpace(Vector3.new(x,y,z)*scale))
 	end
 	local function edge(name: string, a: Vector3, b: Vector3, width: number, color: Color3)
 		stroke(scope:part(name),a,b,width*scale,color,.04)

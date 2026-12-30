@@ -390,7 +390,7 @@ function View.start()
 			local age=now-((model:GetAttribute("NagatoStrikeAt") or 0) :: number)
 			local cast=now-((model:GetAttribute("NagatoDragonCastAt") or 0) :: number)
 			local mouth=((model:GetAttribute("NagatoMouthUntil") or 0) :: number)-now
-			local range=if walking or a.key=="RinneStatue" then model:GetAttribute("StatueReach") else nil
+			local range=if walking or a.key=="RinneStatue" then model:GetAttribute("StatueReach") :: number? else nil
 			View.pose(a.key,a.joints,a.phase,a.speed,age,cast,mouth,range,a.stridePhase)
 		end
 	end)

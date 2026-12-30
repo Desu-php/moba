@@ -1,7 +1,17 @@
 --!strict
 
 if workspace:GetAttribute("CombatOnlyTest") ~= true then
-	task.spawn(function() require(script.Parent.Controllers.HostLobbyController).Start() end)
+	local diagnostics=require(script.Parent.Controllers.ClientDiagnostics)
+	task.spawn(diagnostics.start)
+	task.spawn(function()
+		local lobby=require(script.Parent.Controllers.HostLobbyController)
+		lobby.observe=diagnostics.report
+		lobby.Start()
+	end)
+	task.spawn(function()
+		require(script.Parent.Controllers.TrainingGuide).observe=diagnostics.report
+		require(script.Parent.Controllers.MatchResults).observe=diagnostics.report
+	end)
 	task.spawn(function() require(script.Parent.Controllers.QueueRunner).Start() end)
 end
 

@@ -95,7 +95,9 @@ driver.OnClientEvent:Connect(function(id: number, mode: string, data: any)
 		local combat = require(controllers.CombatController)
 		local animation = require(controllers.AnimationController)
 		local before = animation.GetLogicalPlayCount()
-		local accepted = combat.TryAttack(); task.wait(0.6)
+		local look = assert(player.Character):GetPivot().LookVector
+		local accepted = combat.TryAttack({heading=Vector3.new(look.X,0,look.Z).Unit, mode="Press"}, false)
+		task.wait(0.6)
 		result = { accepted = accepted, plays = animation.GetLogicalPlayCount() - before }
 	end
 	driver:FireServer(id, result)

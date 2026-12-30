@@ -57,6 +57,19 @@ local function run()
  sess.pool.mana=sess.pool.maximum*.35
  local now=workspace:GetServerTimeNow()
  old:SetAttribute("Ready_ExtraQA",now+32)
+ -- An actual training exit must never create a PvP reservation.
+ assert(workspace:GetAttribute("TrainingSize") and teams.Roster().locked)
+ teams.Disconnect(p)
+ assert(not teams.Snapshot(p.UserId),"training reserved a seat")
+ mark("training excluded")
+ -- Keep the real rig, equipment and services. Only this Studio fixture
+ -- supplies a synthetic opposing seat for the disconnect/rejoin interval.
+ local members=teams.Roster()
+ members.locked=false
+ assert(roster.join(members,-400001)~=roster.teamOf(members,p.UserId))
+ roster.lock(members)
+ assert(roster.opposition(members,now,false))
+ workspace:SetAttribute("TrainingSize",nil)
  teams.Disconnect(p)
  local ticket=assert(teams.Snapshot(p.UserId),"snapshot missing")
  local directory=require(S.RejoinDirectory)

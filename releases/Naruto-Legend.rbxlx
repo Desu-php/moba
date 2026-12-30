@@ -4012,7 +4012,7 @@ local Run = game:GetService("RunService")
 local View = require(script.Parent.MobaHUDView)
 local Village = require(script.Parent.LobbyVillage)
 local Config = require(RS.Shared.Config.VillageLobby)
-local Lobby = {}
+local Lobby = {observe=function(_key:string,_value:any?,_epoch:any?) end}
 local cream = Color3.fromRGB(255,240,204)
 local v, size, scale = Vector3.new, UDim2.fromOffset, UDim2.fromScale
 local center = Vector2.new(.5,.5)
@@ -4344,6 +4344,7 @@ function Lobby.Start()
 		if next(seals) then occupancy = lobby.AttributeChanged:Connect(updateSeat) end
 		fadeTrees = Village.build(folder,Config.Origin)
 		folder.Parent = workspace
+		Lobby.observe("Village",nil,nil)
 		Run:BindToRenderStep("VillageBanners",Enum.RenderPriority.Camera.Value+2,placeSigns)
 	end
 	player:GetAttributeChangedSignal("InVillage"):Connect(show)
@@ -8567,7 +8568,7 @@ local function chainEdge(degrees: number): {Vector2}
 	end
 	return points
 end
-local chainEdges = {chainEdge(30),chainEdge(80)}
+local chainEdges: {{Vector2}} = {chainEdge(30),chainEdge(80)}
 
 local function ribbon(a: Vector3, b: Vector3, dir: Vector3, r: number, color: Color3, endRadius: number?)
 	local side = dir:Cross(Vector3.yAxis)
@@ -9934,9 +9935,10 @@ local function removeHelper(source:Model,poof:boolean)
 	Views.giveBack(helper.model); helpers[source]=nil
 end
 local function helper(source:Model,cast:number)
-	if helpers[source] or not folder then return end
+	local layer=folder
+	if helpers[source] or not layer then return end
 	local root=source:FindFirstChild("HumanoidRootPart"); if not root or not root:IsA("BasePart") then return end
-	local copy=Views.helper(source,"RasenganPreparationHelper",folder)
+	local copy=Views.helper(source,"RasenganPreparationHelper",layer)
 	if not copy then return end
 	copy:SetAttribute("RasenganHelper",true)
 	-- Cosmetic choreography: the helper works beside the palm, not seven studs away.
@@ -13029,7 +13031,7 @@ return {
 							<ProtectedString name="Source"><![CDATA[--!strict
 -- Times are seconds on the server cast clock. Root translations are visual only.
 local Motion = {}
-local barrage=(if game then require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions) else require("../../shared/Abilities/GuyDefinitions")).Barrage
+local barrage=if game then require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions).Barrage else nil
 type Pose = {[string]: {number}}
 local sin, pi = math.sin, math.pi
 local function r(x:number,y:number?,z:number?):{number}
@@ -13220,7 +13222,7 @@ function Motion.victim(model:Model,now:number):CFrame?
 	-- Subtract the real launch impulse. Never move the root part, camera or hurtbox.
 	local dy=math.max(0,lift-math.max(0,model:GetPivot().Position.Y-pair.floor))
 	local roll=if pair.id=="GuyOmote" then 3.12*ease(u,.36,.79)+3.16*ease(u,.89,1) else 0
-	local recoil=if pair.id=="GuyOmote" then 0 else .19*sin(pi*u*(if pair.id=="GuyAsa" then barrage.hits else 10))
+	local recoil=if pair.id=="GuyOmote" then 0 else .19*sin(pi*u*(if pair.id=="GuyAsa" then assert(barrage).hits else 10))
 	return CFrame.new(0,dy,0)*CFrame.Angles(.32*ease(u,0,.22)+roll,0,recoil)
 end
 
@@ -14098,12 +14100,12 @@ local function part(parent,name,size,tint,alpha,shape)
  p.Parent=parent
  return p
 end
-function E.avatar(m,form)
+function E.avatar(m:Model,form:number)
  local old=m:FindFirstChild("ItachiAvatar")
  if old and old:GetAttribute("Stage")==form then return end
  if old then old:Destroy() end
  local root=m:FindFirstChild("HumanoidRootPart")
- if not root or form==0 then return end
+ if not root or not root:IsA("BasePart") or form==0 then return end
  local folder=Instance.new("Folder");folder.Name="ItachiAvatar";folder:SetAttribute("Stage",form)
  local function attach(p,joint,offset)
   p:SetAttribute("SusanooVisualForm",2);p:SetAttribute("SusanooJoint",joint);p:SetAttribute("CosmeticOffset",offset)
@@ -17239,13 +17241,14 @@ function Motion.Start()
 			-- A preparation helper is a bare copy: it has no hero of its own.
 			local castHero = if model:GetAttribute("RasenganHelper") == true then "OrangeNinja" else hero
 			local variant = model:GetAttribute("RasenganVariant")
-			local castKey = if key == "RasenshurikenPrepare" and variant == "RasenRenShuriken" then "RasenRenPrepare" else key
+			local castKey: string = if key == "RasenshurikenPrepare" and variant == "RasenRenShuriken" then "RasenRenPrepare" else key
 			local phase = if CastMotion.Loops[castKey] then now % 1 else progress
 			if summoning then
 				local start = (model:GetAttribute("SummonGestureAt") or summonEnd) :: number
 				castHero, castKey, phase = "Common", "Summon", (now-start)/math.max(.001,summonEnd-start)
 			elseif hero == "Madara" and key == "NagatoGesture" then
-				castHero, castKey = "Nagato", tostring(model:GetAttribute("NagatoGesture"))
+				castHero = "Nagato"
+				castKey = tostring(model:GetAttribute("NagatoGesture"))
 				phase = NagatoMotion.phase(castKey, progress)
 			elseif hero == "Nagato" then
 				phase = NagatoMotion.phase(key, progress)
@@ -17288,7 +17291,7 @@ function Motion.Start()
 					else "RasenganCarry"
 				local upper = CastMotion.carry(castHero, carry, now)
 				if upper then
-					local joined = clipPose or {}
+					local joined: {[string]:CFrame} = clipPose or {}
 					for joint, frame in upper do joined[joint] = frame end
 					clipPose = joined
 				end
@@ -18826,7 +18829,8 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 	local shownBoss=false
 	local untilAt=0
 	local function advise(team:string,now:number,serpent:boolean)
-		if not hint or not message then return end
+		local label=message
+		if not hint or not label then return end
 		hint.Visible=false
 		if viewer:GetAttribute("ShopOpen") or viewer:GetAttribute("StatsOpen") then return end
 		local towers=stage.map:FindFirstChild("Towers")
@@ -18837,7 +18841,7 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 				if not focused then
 					focused=true
 					untilAt=now+4
-					I18n.set(message,"Башня целится в тебя. Выйди из круга!")
+					I18n.set(label,"Башня целится в тебя. Выйди из круга!")
 				end
 				hint.Visible=untilAt>now
 				return
@@ -18846,13 +18850,13 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 			if not opened and tower:GetAttribute("IsDestroyed") then
 				opened=true
 				untilAt=now+5
-				I18n.set(message,"Трон открыт. Стражи не держат щит.")
+				I18n.set(label,"Трон открыт. Стражи не держат щит.")
 			end
 		end
 		if serpent and not shownBoss and now>=untilAt then
 			shownBoss=true
 			untilAt=now+5
-			I18n.set(message,"Победи Змея для лечения команды.")
+			I18n.set(label,"Победи Змея для лечения команды.")
 		end
 		hint.Visible=untilAt>now
 	end
@@ -22637,8 +22641,8 @@ function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, d
   local function at(t: number): Vector3
    local angle=base+t*3
    local r=radius*(1.05+1.55*t^1.2)-lane*radius*.23*width(t)
-   return plane:PointToWorldSpace(Vector3.new(math.cos(angle)*r,math.sin(angle)*r,
-    math.sin(t*math.pi)*radius*(if arm%2==0 then .45 else -.3)+lane*radius*.05))
+   return (plane:PointToWorldSpace(Vector3.new(math.cos(angle)*r,math.sin(angle)*r,
+    math.sin(t*math.pi)*radius*(if arm%2==0 then .45 else -.3)+lane*radius*.05)))
   end
   for i,p in stream do
    local t=(i-.5)/count
@@ -24410,7 +24414,7 @@ local effects: {Effect} = {}
 local spare: {Folder} = {}
 local occupied = Color3.fromRGB(90,227,145)
 local function remove(index: number)
-	local owner = table.remove(effects,index).owner
+	local owner = assert(table.remove(effects,index)).owner
 	Core.cancel(owner)
 	owner.Parent = nil
 	table.insert(spare,owner)
@@ -27132,7 +27136,7 @@ function View.start()
 			local age=now-((model:GetAttribute("NagatoStrikeAt") or 0) :: number)
 			local cast=now-((model:GetAttribute("NagatoDragonCastAt") or 0) :: number)
 			local mouth=((model:GetAttribute("NagatoMouthUntil") or 0) :: number)-now
-			local range=if walking or a.key=="RinneStatue" then model:GetAttribute("StatueReach") else nil
+			local range=if walking or a.key=="RinneStatue" then model:GetAttribute("StatueReach") :: number? else nil
 			View.pose(a.key,a.joints,a.phase,a.speed,age,cast,mouth,range,a.stridePhase)
 		end
 	end)
@@ -28160,7 +28164,10 @@ function Effects.cast(msg:any)
 		-- The physical wall is replicated by the server. Animate the rising crest locally.
 		local heading=(point-origin)*Vector3.new(1,0,1)
 		local base=CFrame.lookAt(point,point+(if heading.Magnitude>.01 then heading else Vector3.zAxis))
-		local wall=if msg.id=="KakashiWaterWall" then Water.wall else Earth.wall
+		if msg.id=="KakashiEarthWall" then
+			Earth.wall(folder,base,24,7,msg.at or workspace:GetServerTimeNow(),duration)
+			return
+		end
 		if msg.id=="KakashiWaterWall" then
 			-- The server's flat glass block would show through the wave. Hide it for this viewer only.
 			task.spawn(function()
@@ -28175,9 +28182,9 @@ function Effects.cast(msg:any)
 				end
 			end)
 		end
-		-- The water wall leaves the caster's mouth; the earth wall ignores the extra argument.
+		-- The water wall leaves the caster's mouth.
 		local caster=msg.character :: Model
-		wall(folder,base,24,7,msg.at or workspace:GetServerTimeNow(),duration,function():Vector3?
+		Water.wall(folder,base,24,7,msg.at or workspace:GetServerTimeNow(),duration,function():Vector3?
 			local head=caster and caster:FindFirstChild("Head")
 			local root=caster and caster:FindFirstChild("HumanoidRootPart")
 			if not head or not head:IsA("BasePart") or not root or not root:IsA("BasePart") then return nil end
@@ -29682,7 +29689,7 @@ local Motion = {}
 local warmed = false
 local contacts = {7 / 44, 10 / 38, 6 / 32}
 
-function Motion.sample(key: string, progress: number, duration: number, serial: number?, contact: number?)
+function Motion.sample(key: string, progress: number, duration: number, serial: number?, contact: number?): ({[string]:CFrame}?, boolean)
 	if not warmed then warmed = true; task.defer(Wood.preload) end
 	if serial and contact then
 		local index = (serial - 1) % #contacts + 1
@@ -33258,17 +33265,17 @@ local Rig=require(Shared.Combat.SusanooRig)
 local reach=require(Shared.Config.CombatConfig).Profiles.ItachiSusanoo.MaxTargetDistance
 local Spirit={}
 local v,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
-local function smooth(x)
+local function smooth(x:number):number
  x=math.clamp(x,0,1)
  return x*x*(3-2*x)
 end
-local function joint(name) return Rig.point(Rig.Joints[name].at,2) end
+local function joint(name:string):Vector3 return Rig.point(Rig.Joints[name].at,2) end
 local right,left=joint("RightWrist"),joint("LeftWrist")
 local bladeLength=reach-4.65
 
 function Spirit.build(folder,part,attach)
  local ember,scarlet,amber,light=Color3.fromHex("9F1B15"),Color3.fromHex("FF4116"),Color3.fromHex("FF982D"),Color3.fromHex("FFF0A6")
- local function piece(side,name,offset,size,color,alpha,wedge)
+ local function piece(side:string,name:string,offset:CFrame,size:Vector3,color:Color3,alpha:number,wedge:boolean?)
   local p=part(folder,name,size,color,alpha,if wedge then nil else Enum.PartType.Ball)
   if wedge then Instance.new("SpecialMesh",p).MeshType=Enum.MeshType.Wedge end
   if color==ember then p.Material=Enum.Material.SmoothPlastic end
@@ -33314,11 +33321,11 @@ function Spirit.build(folder,part,attach)
  end
 end
 
-local function arm(side,sign)
+local function arm(side:string,sign:number): ({[string]:CFrame},Vector3,CFrame)->()
  local a,b,c=joint(side.."Shoulder"),joint(side.."Elbow"),joint(side.."Wrist")
  local upper,lower=(b-a).Magnitude,(c-b).Magnitude
  local pole=v(sign,-.72,.45)
- return function(frames,goal,orientation)
+ return function(frames:{[string]:CFrame},goal:Vector3,orientation:CFrame)
   local shoulder=frames.Waist*a
   local line=goal-shoulder
   local distance=math.clamp(line.Magnitude,.6,upper+lower-.016)
@@ -33334,7 +33341,7 @@ local function arm(side,sign)
 end
 local swordArm,shieldArm=arm("Right",1),arm("Left",-1)
 
-function Spirit.animate(frames,now,phase,contact,serial,seal,guard,appear,throw)
+function Spirit.animate(frames:{[string]:CFrame},now:number,phase:number,contact:number,serial:number,seal:boolean,guard:number,appear:number,throw:number):boolean
  local breath=math.sin(now*1.8)
  local ready=v(4.04,1.35+.13*breath,-2.34)
  local up=v(.24,.91,-.4)
@@ -34005,7 +34012,7 @@ return {
 					<Item class="ModuleScript" referent="RBXA2548473A4034DFEABB21A24AE86079A">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
-							<ProtectedString name="Source">--!strict
+							<ProtectedString name="Source"><![CDATA[--!strict
 local Views = require(script.Parent.NpcViews)
 local clip=require(script.Parent.PoseClipBank)(require(script.Parent.ZabuzaClips))
 local swings={"A","B","C","D"}
@@ -34022,14 +34029,14 @@ local function sword(m:Model,draw:boolean,trail:boolean)
   weld.Part0=body
  end
  local arc=grip:FindFirstChild("Arc")
- if arc and arc:IsA("Trail") then arc.Enabled=trail and body.LocalTransparencyModifier&lt;1 and not m:GetAttribute("KakashiConcealed") end
+ if arc and arc:IsA("Trail") then arc.Enabled=trail and body.LocalTransparencyModifier<1 and not m:GetAttribute("KakashiConcealed") end
 end
-local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?)
+local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?): {[string]:CFrame}?
  local cast=m:GetAttribute("ZabuzaCast")
  local elapsed=math.max(0,now-((m:GetAttribute("ZabuzaCastAt") or now) :: number))
  local attack=not cast and (key:match("^Punch%d$")~=nil or key=="HeavyPunch")
  local hit=math.clamp(contact or .53,.08,.91)
- sword(m,attack and t&gt;.06 and t&lt;.9,attack and math.abs(t-hit)&lt;.19)
+ sword(m,attack and t>.06 and t<.9,attack and math.abs(t-hit)<.19)
  if key=="Stun" then return nil end
  if cast=="ZabuzaPrison" then
   local p=clip("Slam",math.min(.54,elapsed*2.8))
@@ -34046,7 +34053,7 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
   p.RightWrist*=CFrame.Angles(-.28*beat,-.19,.16)
   p.Waist*=CFrame.Angles(-.09,if dragon then .17 else -.32,0)
   -- Overlap the last seal and the release so the wrists never snap to a second clip.
-  if u&gt;.57 then
+  if u>.57 then
    local x=math.clamp((u-.57)/.28,0,1)
    local aim=clip("Spell",.18+.64*math.clamp((u-.57)/.43,0,1))
    if not dragon then
@@ -34067,7 +34074,7 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
  elseif attack then
   local i=1+((serial or 1)-1)%4
   local k=peaks[i]
-  local phase=if t&lt;hit then k*t/hit else k+(1-k)*(t-hit)/(1-hit)
+  local phase=if t<hit then k*t/hit else k+(1-k)*(t-hit)/(1-hit)
   local p=clip(swings[i],phase)
   -- Bring the edge through the server contact point on the two wide sweeps.
   if i==2 or i==3 then
@@ -34082,7 +34089,7 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
  return nil
 end
 return {sample=sample}
-</ProtectedString>
+]]></ProtectedString>
 							<string name="ScriptGuid">{12EC5A58-12DD-4B38-AF6C-9829FAF8561F}</string>
 							<BinaryString name="AttributesSerialize"></BinaryString>
 							<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -38381,7 +38388,7 @@ return {Strike1={0,44,{-517,-343,-357,-124,-111,112,-92,-334,-410,-455,-476,-488
 <Item class="ModuleScript" referent="RBX340EB0AB790453DCABD2EEB909D87623">
             <Properties>
               <string name="Name">RosterCostume</string>
-              <string name="Source">--!strict
+              <ProtectedString name="Source"><![CDATA[--!strict
 -- The server sends a key on the visible block rig. Clients build a primitive
 -- silhouette immediately, then exchange it for one mesh per moving segment.
 local Tags = game:GetService("CollectionService")
@@ -38410,7 +38417,7 @@ local function variant(model: Model, key: string): string
 	if key == "Guy" then return if model:GetAttribute("GuyNunchakuBonus") then "Nunchaku" else "" end
 	if key == "Sasuke" then
 		local mode = (model:GetAttribute("SasukeMode") or 0) :: number
-		if mode == 2 and ((model:GetAttribute("SasukeEyeRank") or 0) :: number) &gt;= 4 then return "Face4" end
+		if mode == 2 and ((model:GetAttribute("SasukeEyeRank") or 0) :: number) >= 4 then return "Face4" end
 		return "Face" .. mode
 	end
 	if key == "Itachi" and model:GetAttribute("ItachiEye") then
@@ -38418,7 +38425,7 @@ local function variant(model: Model, key: string): string
 	end
 	if key == "Neji" and model:GetAttribute("NejiEye") then return "Face1" end
 	if key == "Obito" and model:GetAttribute("ObitoEye") then
-		if ((model:GetAttribute("ObitoEyeRank") or 0) :: number) &gt;= 5 then return "Face3" end
+		if ((model:GetAttribute("ObitoEyeRank") or 0) :: number) >= 5 then return "Face3" end
 		return if model:GetAttribute("ObitoMangekyo") then "Face2" else "Face1"
 	end
 	return if watch[key] then "Face0" else ""
@@ -38548,7 +38555,7 @@ function Costume.dress(model: Model, folder: Instance): boolean
 	local asset = cache[key]
 	if not asset then
 		local source = Media:FindFirstChild(key) :: Instance
-		asset = {source=source, fallback=fallback(source), detailed=nil, waiting={}, requested=false}
+		asset = {source=source, fallback=fallback(source), detailed=nil, waiting={}, requested=false} :: Asset
 		cache[key] = asset
 	end
 	assemble(model,folder,key,asset)
@@ -38591,7 +38598,7 @@ function Costume.Start()
 end
 
 return Costume
-</string>
+]]></ProtectedString>
             </Properties>
           </Item>
 <Item class="Folder" referent="RBX384417FBF0AD59A891492A698EA5497A">
@@ -47040,7 +47047,7 @@ local BOTH = {"RightShoulder","RightElbow","RightWrist","LeftShoulder","LeftElbo
 local UPPER = {"Waist","Neck","RightShoulder","RightElbow","RightWrist","LeftShoulder","LeftElbow","LeftWrist"}
 local CARRY = {RasenganCarry=ARM, SageCarry=BOTH, OdamaCarry=UPPER, ShurikenCarry=UPPER, RasenRenCarry=UPPER}
 -- Poses without an end: replayed once a second instead of following a cast.
-Motion.Loops = {Meditation=true, SagePrepare=true, RasenganHelper=true}
+Motion.Loops = {Meditation=true, SagePrepare=true, RasenganHelper=true} :: {[string]:boolean}
 
 function Motion.has(hero: string, castId: string): boolean
 	local takes = Motion.Takes[hero]
@@ -47876,7 +47883,7 @@ local HEAD = Color3.fromRGB(38,137,215)
 local JAW = Color3.fromRGB(33,88,167)
 local function dragon(scope: Core.Scope, template: MeshPart?, frame: CFrame, scale: number, age: number, dive: number)
 	local function pos(x: number, y: number, z: number): Vector3
-		return frame:PointToWorldSpace(Vector3.new(x,y,z)*scale)
+		return (frame:PointToWorldSpace(Vector3.new(x,y,z)*scale))
 	end
 	local function edge(name: string, a: Vector3, b: Vector3, width: number, color: Color3)
 		stroke(scope:part(name),a,b,width*scale,color,.04)
@@ -48633,17 +48640,17 @@ function UI.mount(state:Instance)
   clock.TextColor3=if secs<=60 then red else View.Text
   local due=(state:GetAttribute("ScrollAt") :: number?) or now
   local kind=state:GetAttribute("ScrollType") :: number?
-  local respawn=me:GetAttribute("RespawnAt")
+  local respawn=me:GetAttribute("RespawnAt") :: number?
   local m=me.Character
   local hp=m and m:FindFirstChildOfClass("Humanoid")
   hpBar.Size=UDim2.fromOffset(if hp and hp.MaxHealth>0 then 152*hp.Health/hp.MaxHealth else 0,3)
-  manaBar.Size=UDim2.fromOffset(if m then 152*(m:GetAttribute("Mana") or 0)/math.max(1,m:GetAttribute("MaxMana") or 1) else 0,3)
-  local buff=m and m:GetAttribute("ArenaBuff")
+  manaBar.Size=UDim2.fromOffset(if m then 152*((m:GetAttribute("Mana") :: number?) or 0)/math.max(1,(m:GetAttribute("MaxMana") :: number?) or 1) else 0,3)
+  local buff=m and m:GetAttribute("ArenaBuff") :: number?
   local t=(state:GetAttribute("NoticeAt") :: number?) or 0
   I18n.set(hint, if respawn then "Возрождение через "..math.max(0,math.ceil(respawn-now))
    elseif m and A.outside(m,left,0,0) then "Камуи вне круга! Вернись на арену."
-   elseif m and now-(m:GetAttribute("ArenaRefreshAt") or -math.huge)<2 then "Перезарядка техник сброшена"
-   elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
+   elseif m and now-((m:GetAttribute("ArenaRefreshAt") :: number?) or -math.huge)<2 then "Перезарядка техник сброшена"
+   elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil(((m:GetAttribute("ArenaBuffUntil") :: number?) or 0)-now)).." с"
    elseif kind and state:GetAttribute("ScrollPosition") then "Свиток  ·  "..A.Scrolls[kind]..(if due>now then " через "..math.ceil(due-now).." с" else " доступен")
    elseif left>A.Duration-7 then "Ур. 30   ·   Побеждает лучший по убийствам"
    elseif left>A.Duration-13 then "КД −50%  ·  Чакра −70%  ·  Глаза бесплатно"
@@ -48739,7 +48746,7 @@ function Scene.build(radius:number)
  end)
  local tint=Instance.new("ColorCorrectionEffect")
  tint.Name="ArenaSunset"
- tint.Parent=game.Lighting
+ tint.Parent=game:GetService("Lighting")
  local scroll=Instance.new("Model")
  scroll.Name="ArenaScroll"
  scroll.Parent=folder
@@ -48760,7 +48767,7 @@ function Scene.build(radius:number)
   local pos=state:GetAttribute("ScrollPosition")
   local kind=state:GetAttribute("ScrollType")
   if typeof(pos)=="Vector3" and typeof(kind)=="number" then
-   local visible=now>=(state:GetAttribute("ScrollAt") or 0)
+   local visible=now>=((state:GetAttribute("ScrollAt") :: number?) or 0)
    local c=Color3.fromHex(colors[kind])
    core.Color=c;aura.Color=c
    aura.CFrame=CFrame.new(pos+Vector3.yAxis*.32)*CFrame.Angles(0,0,math.pi/2)
@@ -49551,12 +49558,18 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 		line.TextScaled=true
 	end
 	local timer=label(card,548,15,150,54,30,"FFF4D7")
-	local leaveButton=button(card,"Leave",732,13,208,57)
-	leaveButton.BackgroundTransparency=0
-	leaveButton.BackgroundColor3=rgb("A8373E")
-	I18n.set(leaveButton, "Покинуть")
-	leaveButton.TextColor3,leaveButton.Font,leaveButton.TextSize=rgb("FFF3D5"),Enum.Font.GothamBold,23
-	Instance.new("UICorner",leaveButton).CornerRadius=UDim.new(0,12)
+	local leaveButton=button(card,"Leave",742,9,208,66)
+	local retryButton=button(card,"Retry",564,9,168,66)
+	for _, control in {leaveButton,retryButton} do
+		control.BackgroundTransparency=0
+		control.BackgroundColor3=rgb(if control==retryButton then "17695E" else "A8373E")
+		control.TextColor3,control.Font,control.TextScaled=rgb("FFF3D5"),Enum.Font.GothamBold,true
+		local cap=Instance.new("UITextSizeConstraint")
+		cap.MaxTextSize,cap.Parent=23,control
+		Instance.new("UICorner",control).CornerRadius=UDim.new(0,12)
+	end
+	I18n.set(retryButton, "Повторить")
+	local prompt: number? = nil
 	local scene=panel(card,"Forest",0,84,480,216,"3A4270")
 	Instance.new("UIScale",scene).Scale=2
 	local draw=View.new(scene)
@@ -49574,13 +49587,18 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 	jumpArea.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then jump() end
 	end)
-	leaveButton.Activated:Connect(function()
-		if leaveButton.Visible then leave:FireServer() end
+	local function cancel()
+		if not leaveButton.Visible then return end
+		if retryButton.Visible then leave:FireServer("Cancel",prompt) else leave:FireServer() end
+	end
+	leaveButton.Activated:Connect(cancel)
+	retryButton.Activated:Connect(function()
+		if retryButton.Visible then leave:FireServer("Retry",prompt) end
 	end)
 	local key=Input.InputBegan:Connect(function(input,processed)
 		if processed or Input:GetFocusedTextBox() then return end
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then jump()
-		elseif input.KeyCode == Enum.KeyCode.ButtonB and leaveButton.Visible then leave:FireServer() end
+		elseif input.KeyCode == Enum.KeyCode.ButtonB then cancel() end
 	end)
 	local function refresh()
 		local mode = player:GetAttribute("QueueMode")
@@ -49590,6 +49608,10 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 		local training = player:GetAttribute("QueueTraining")
 		local seconds=math.max(0, math.floor(workspace:GetServerTimeNow()-((player:GetAttribute("QueueSince") :: number?) or workspace:GetServerTimeNow())))
 		leaveButton.Visible=Queue.canLeave(status)
+		retryButton.Visible=status=="Retry"
+		timer.Visible=not retryButton.Visible
+		prompt=player:GetAttribute("QueueRetry") :: number?
+		I18n.set(leaveButton, if retryButton.Visible then "Отменить" else "Покинуть")
 		local format = if mode=="SingleLane" then string.format("Долина Завершения  ·  %d×%d",size/2,size/2)
 			elseif mode=="Arena" then "Арена шиноби  ·  "..size..(if size<=4 then " игрока" else " игроков") else "Площадь Конохи"
 		local side = player:GetAttribute("QueueSide")
@@ -49645,7 +49667,10 @@ function Runner.Start()
 		message.AnchorPoint,message.Position=Vector2.new(.5,.5),UDim2.fromScale(.5,.82)
 		message.Size,message.BackgroundTransparency,message.BackgroundColor3=UDim2.new(1,0,0,60),.15,rgb("121B30")
 		I18n.set(message, "Переход на сервер…")
-		Teleport:SetTeleportGui(loading)
+		-- Current SetTeleportGui accepts Instance, including a ScreenGui.
+		-- The offline engine definitions still narrow the argument to GuiObject.
+		local install = Teleport.SetTeleportGui :: (TeleportService, Instance) -> ()
+		install(Teleport,loading)
 	end
 	local function sync()
 		local status=player:GetAttribute("QueueStatus")
@@ -49863,6 +49888,7 @@ local I18n = require(script.Parent.Parent.Localization)
 local Players = game:GetService("Players")
 local Http = game:GetService("HttpService")
 local Tween = game:GetService("TweenService")
+local GuiService = game:GetService("GuiService")
 local View = require(script.Parent.MobaHUDView)
 local Account = require(script.Parent.AccountView)
 local Heroes = require(game.ReplicatedStorage.Shared.Config.HeroConfig).Heroes
@@ -49874,7 +49900,7 @@ local green = Color3.fromRGB(135,229,180)
 local red = Color3.fromRGB(254,149,130)
 local blue = Color3.fromRGB(127,192,255)
 local xy = UDim2.fromOffset
-local UI = {}
+local UI = {observe=function(_key:string,_value:any?,_epoch:any?) end}
 
 local function text(parent:Instance,id:string,x:number,y:number,w:number,h:number,size:number,color:Color3):TextLabel
 	local label = View.label(parent,id,xy(w,h),xy(x,y),size)
@@ -50116,7 +50142,16 @@ function UI.mount(state:Instance)
 			shown,showPodium,nextAction=epoch,arena and not cancelled,0
 			board.CanvasPosition,podiumView.CanvasPosition=Vector2.zero,Vector2.zero
 		end
+		-- A disabled ScreenGui can still report the desktop dimensions on the
+		-- first mobile frame. Fit the actual viewport before revealing controls.
 		local size=gui.AbsoluteSize
+		local camera=workspace.CurrentCamera
+		if camera then
+			local top,bottom=GuiService:GetGuiInset()
+			local viewport=camera.ViewportSize
+			size=Vector2.new(math.min(size.X,viewport.X-top.X-bottom.X),
+				math.min(size.Y,viewport.Y-top.Y-bottom.Y))
+		end
 		local narrow = size.X<540
 		local width = if narrow then 386 else 724
 		zoom.Scale=math.max(.15,math.min(1,(size.X-16)/width,(size.Y-12)/(282+extra)))
@@ -50218,6 +50253,7 @@ function UI.mount(state:Instance)
 			end
 		end
 		switch()
+		if not gui.Enabled then UI.observe("Results",nil,epoch) end
 		gui.Enabled=true
 	end
 end
@@ -50373,7 +50409,7 @@ local function collection(area:ScrollingFrame,data:any,w:number,equip:(string)->
 		local action=button(card,"Action",title,w*.62,7,w*.38-8,44)
 		action.BackgroundColor3=if selected then jade elseif canBuy then gold else View.Ink
 		action.TextColor3=if canBuy then View.Ink else muted
-		action.Active=canBuy and not selected
+		action.Active=canBuy and not selected and not data.purchasing
 		action.AutoButtonColor=action.Active
 		action.Activated:Connect(function()
 			if not action.Active then return end
@@ -50499,7 +50535,8 @@ function Panel.mount(remote:RemoteEvent)
 			b.TextColor3=if i==selected then View.Ink else View.Text
 		end
 		if data.status~="Ready" then
-			label(header,"Status",if data.status=="Unavailable" then "Профиль недоступен" else "Загрузка профиля…",14,12,width-78,44,17,gold)
+			local caption=if data.retrying then "Повторяем сохранение…" elseif data.status=="Unavailable" then "Профиль недоступен" else "Загрузка профиля…"
+			label(header,"Status",caption,14,12,width-78,44,17,gold).TextWrapped=true
 			body.CanvasSize=xy(0,55)
 			if data.status=="Unavailable" then button(body,"Retry","Повторить",2,2,w-4,46).Activated:Connect(read) end
 			return
@@ -50507,7 +50544,8 @@ function Panel.mount(remote:RemoteEvent)
 		Account.seal(header,equipped,data.level,12,10,46)
 		label(header,"Rank",data.rank,68,3,width-199,29,17,gold).TextWrapped=true
 		Account.bar(header,68,33,width-199,data.xp,data.need,gold)
-		label(header,"NextLevel",Account.untilLevel(data),68,39,width-199,28,13,muted).TextWrapped=true
+		local caption=if data.retrying then "Повторяем сохранение…" elseif data.saving then "Сохранение…" else Account.untilLevel(data)
+		label(header,"NextLevel",caption,68,39,width-199,28,13,if data.saving then gold else muted).TextWrapped=true
 		label(header,"Currency","Жетоны",width-127,9,65,21,14,muted,true)
 		label(header,"Balance",tostring(data.coins),width-127,31,65,24,18,jade,true)
 		local length=0
@@ -50746,6 +50784,7 @@ function Account.result(snapshot:any, roundId:number):any
 end
 
 function Account.summary(snapshot:any, result:any):string
+	if not result and snapshot.retrying then return "Повторяем сохранение…" end
 	if snapshot.status=="Unavailable" then return "Профиль недоступен" end
 	if not result then return "Сохранение…" end
 	if not result.eligible then return "Без наград" end
@@ -50814,7 +50853,7 @@ local Settings = require(script.Parent.AccountSettings)
 local Lesson = require(script.Parent.TrainingLesson)
 local Progression = require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
 local xy = UDim2.fromOffset
-local Guide = {}
+local Guide = {observe=function(_key:string,_value:any?,_epoch:any?) end}
 local firstAimed: {[string]:string} = {Neji="NejiPalm", Zabuza="ZabuzaPrison", Nagato="BanshoTenin"}
 
 local function instruction(action: Lesson.Action, touch: boolean, arena: boolean): string
@@ -50902,6 +50941,7 @@ function Guide.mount(state: Instance)
 	local exit = Guide.exitButton(bar,state)
 	local epoch: number? = nil
 	local manual = false
+	local reported = -1
 	local finishedAt = 0
 	local function objectives(): number
 		return (player:GetAttribute("TrainingObjective") or 0) :: number
@@ -50915,9 +50955,11 @@ function Guide.mount(state: Instance)
 		finishedAt = 0
 		manual = true
 		if Lesson.nextStep(objectives()) then
+			Guide.observe("Lesson","Skipped",epoch)
 			Lesson.stop()
 			if player:GetAttribute(field) ~= "Completed" then Settings.set(field,"Skipped") end
 		else
+			reported = -1
 			Lesson.start(objectives())
 		end
 	end)
@@ -50930,11 +50972,16 @@ function Guide.mount(state: Instance)
 			return
 		end
 		if epoch ~= round then
-			epoch,manual,finishedAt = round,false,0
+			epoch,manual,finishedAt,reported = round,false,0,-1
 			Lesson.start(objectives())
 		end
 		if not manual and player:GetAttribute(field) then Lesson.stop() end
 		local action,index,total = Lesson.nextStep(objectives())
+		local completed=if action then index-1 else index
+		if (action or index==total) and completed>reported then
+			reported=completed
+			Guide.observe("Lesson",completed,epoch)
+		end
 		if not action and index==total then
 			Lesson.stop()
 			finishedAt = now+3
@@ -51029,13 +51076,67 @@ return table.freeze(Lesson)
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBXE99C4C6852C54A17DDDF0B7CFEAA7D61">
+<Properties>
+<string name="Name">ClientDiagnostics</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Only presentation milestones and coarse health samples. No IDs or event labels
+-- from content providers, no client claims about combat, currency or outcomes.
+local RS=game:GetService("ReplicatedStorage")
+local Input=game:GetService("UserInputService")
+local Run=game:GetService("RunService")
+local Assets=game:GetService("ContentProvider")
+local remote:RemoteEvent?=nil
+local ready=false
+local function report(kind:string,value:any?,epoch:any?)
+	local channel=remote
+	if channel then channel:FireServer(kind,value,epoch)
+	elseif kind=="Village" then ready=true end
+end
+local function start()
+	local errors,frames,slow,elapsed=0,0,0,0
+	Assets.AssetFetchFailed:Connect(function() errors=math.min(1000,errors+1) end)
+	local channel=RS:WaitForChild("ClientDiagnostics",30)
+	if not channel or not channel:IsA("RemoteEvent") then return end
+	remote=channel
+	local camera=workspace.CurrentCamera
+	local size=if camera then camera.ViewportSize else Vector2.zero
+	local device="Other"
+	if Input.TouchEnabled and Input.PreferredInput==Enum.PreferredInput.Touch then
+		device=if math.min(size.X,size.Y)>=600 then "Tablet" else "Phone"
+	elseif Input.PreferredInput==Enum.PreferredInput.KeyboardAndMouse then device="PC" end
+	report("Device",device,nil)
+	if ready then report("Village",nil,nil) end
+	Run.PreRender:Connect(function(dt)
+		elapsed+=dt
+		frames+=1
+		if dt>1/30 then slow+=1 end
+		if elapsed<60 then return end
+		report("Health",{math.round(1000*slow/frames)/10,errors},nil)
+		errors,frames,slow,elapsed=0,0,0,0
+	end)
+end
+return {report=report,start=start}
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 				<Item class="LocalScript" referent="RBXE1154A9F9CCA47CAA6A73B7B9F27D0B8">
 					<Properties>
 						<ProtectedString name="Source"><![CDATA[--!strict
 
 if workspace:GetAttribute("CombatOnlyTest") ~= true then
-	task.spawn(function() require(script.Parent.Controllers.HostLobbyController).Start() end)
+	local diagnostics=require(script.Parent.Controllers.ClientDiagnostics)
+	task.spawn(diagnostics.start)
+	task.spawn(function()
+		local lobby=require(script.Parent.Controllers.HostLobbyController)
+		lobby.observe=diagnostics.report
+		lobby.Start()
+	end)
+	task.spawn(function()
+		require(script.Parent.Controllers.TrainingGuide).observe=diagnostics.report
+		require(script.Parent.Controllers.MatchResults).observe=diagnostics.report
+	end)
 	task.spawn(function() require(script.Parent.Controllers.QueueRunner).Start() end)
 end
 
@@ -53622,6 +53723,7 @@ return entries
 <ProtectedString name="Source"><![CDATA[--!strict
 -- en|es|pt|fr|de|it|pl|tr|id|vi|th|ja|ko|zh-cn|zh-tw|ar|hi
 local entries: {[string]:string} = {
+	["Отменить"] = "Cancel|Cancelar|Cancelar|Annuler|Abbrechen|Annulla|Anuluj|İptal|Batal|Hủy|ยกเลิก|キャンセル|취소|取消|取消|إلغاء|रद्द करें",
 	["НАРУТО УЗУМАКИ"] = "NARUTO UZUMAKI|NARUTO UZUMAKI|NARUTO UZUMAKI|NARUTO UZUMAKI|NARUTO UZUMAKI|NARUTO UZUMAKI|NARUTO UZUMAKI|NARUTO UZUMAKİ|NARUTO UZUMAKI|NARUTO UZUMAKI|อุซึมากิ นารูโตะ|うずまきナルト|우즈마키 나루토|漩涡鸣人|漩渦鳴人|ناروتو أوزوماكي|नारुतो उज़ुमाकी",
 	["КЛОНЫ • БЛИЖНИЙ БОЙ"] = "CLONES • MELEE|CLONES • CUERPO A CUERPO|CLONES • CORPO A CORPO|CLONES • MÊLÉE|KLONE • NAHKAMPF|CLONI • MISCHIA|KLONY • WALKA WRĘCZ|KLONLAR • YAKIN DÖVÜŞ|KLON • JARAK DEKAT|PHÂN THÂN • CẬN CHIẾN|ร่างแยก • ประชิด|分身 • 近接|분신 • 근접|分身 • 近战|分身 • 近戰|نسخ • قتال قريب|क्लोन • नज़दीकी लड़ाई",
 	["Создавай теневых клонов, сближайся с противником и атакуй Расенганом. По мере прокачки открывай режим мудреца и силу Курамы."] = "Summon shadow clones, close in and strike with Rasengan. Level up to unlock Sage Mode and Kurama’s power.|Invoca clones de sombra, acércate y ataca con Rasengan. Sube de nivel para obtener el Modo Sabio y el poder de Kurama.|Invoque clones das sombras, aproxime-se e use o Rasengan. Suba de nível para liberar o Modo Sábio e o poder de Kurama.|Crée des clones d’ombre, approche et frappe au Rasengan. Monte de niveau pour débloquer le mode Ermite et la force de Kurama.|Rufe Schattendoppelgänger, geh heran und triff mit Rasengan. Mit weiteren Stufen schaltest du den Eremitenmodus und Kuramas Kraft frei.|Crea copie d’ombra, avvicinati e colpisci con il Rasengan. Salendo di livello sblocchi la modalità eremitica e il potere di Kurama.|Przywołaj klony cienia, zbliż się i uderz Rasenganem. Z kolejnymi poziomami odblokujesz tryb mędrca i moc Kuramy.|Gölge klonları çağır, yaklaş ve Rasengan ile vur. Seviye atlayıp Bilge Modu ile Kurama’nın gücünü aç.|Panggil klon bayangan, dekati lawan dan serang dengan Rasengan. Naik level untuk membuka Mode Petapa dan kekuatan Kurama.|Tạo phân thân bóng tối, áp sát và đánh bằng Rasengan. Lên cấp để mở trạng thái Tiên Nhân và sức mạnh Kurama.|สร้างร่างแยกเงา เข้าประชิดแล้วโจมตีด้วยกระสุนวงจักร เพิ่มเลเวลเพื่อปลดล็อกโหมดเซียนและพลังคุรามะ|影分身を呼び、敵に接近して螺旋丸を叩き込もう。レベルを上げると仙人モードと九喇嘛の力が解放される。|그림자 분신을 소환하고 접근해 나선환으로 공격하세요. 레벨을 올리면 선인 모드와 쿠라마의 힘이 열립니다.|召唤影分身，接近敌人后用螺旋丸进攻。升级可解锁仙人模式和九喇嘛之力。|召喚影分身，接近敵人後以螺旋丸進攻。升級可解鎖仙人模式和九喇嘛之力。|استدعِ نسخ الظل واقترب واضرب بالراسينغان. ارفع مستواك لفتح طور الناسك وقوة كوراما.|शैडो क्लोन बुलाओ, पास आकर रासेनगान से वार करो। लेवल बढ़ाकर सेज मोड और कुरामा की शक्ति खोलो।",
@@ -53832,6 +53934,7 @@ return entries
 <ProtectedString name="Source"><![CDATA[--!strict
 -- en|es|pt|fr|de|it|pl|tr|id|vi|th|ja|ko|zh-cn|zh-tw|ar|hi
 local entries: {[string]:string} = {
+	["Повторяем сохранение…"] = "Retrying save…|Reintentando guardar…|Tentando salvar de novo…|Nouvelle tentative de sauvegarde…|Erneuter Speicherversuch…|Riprovo a salvare…|Ponawianie zapisu…|Kaydetme yeniden deneniyor…|Mencoba menyimpan lagi…|Đang thử lưu lại…|กำลังลองบันทึกอีกครั้ง…|保存を再試行中…|저장 재시도 중…|正在重试保存…|正在重試儲存…|جارٍ إعادة محاولة الحفظ…|फिर से सेव कर रहे हैं…",
 	["Ученик академии"] = "Academy Student|Estudiante de la academia|Aluno da academia|Élève de l’académie|Akademieschüler|Allievo dell’accademia|Uczeń akademii|Akademi öğrencisi|Murid Akademi|Học viên ninja|นักเรียนโรงเรียนนินจา|忍者学校生|아카데미 학생|忍者学校学员|忍者學校學員|طالب الأكاديمية|अकादमी का छात्र",
 	["Генин"] = "Genin|Genin|Genin|Genin|Genin|Genin|Genin|Genin|Genin|Hạ nhẫn|เกะนิน|下忍|하급 닌자|下忍|下忍|غينين|गेनिन",
 	["Профиль"] = "Profile|Perfil|Perfil|Profil|Profil|Profilo|Profil|Profil|Profil|Hồ sơ|โปรไฟล์|プロフィール|프로필|个人资料|個人資料|الملف الشخصي|प्रोफ़ाइल",
@@ -59192,7 +59295,9 @@ end
 function D.pulse64(rank:number,agi:number,int:number):(number,number)
  return .24*rank*agi,5+5*rank+int*rank/16
 end
-function D.sees(viewer:Model?,target:Model):boolean
+-- The shared catalog runs in CLI tests too. Only two model operations are used.
+type Observer = {GetAttribute:(any,string)->any, GetPivot:(any)->any}
+function D.sees(viewer:Observer?,target:Observer):boolean
  if not viewer or not viewer:GetAttribute("NejiEye") or Identity.targetKind(target)~="Hero"
   or viewer:GetAttribute("ObitoRealm")~=target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase") then return false end
  local rank=(viewer:GetAttribute("NejiEyeRank") or 0) :: number
@@ -62757,9 +62862,9 @@ function Rig.copyBody(source: Model, rig: Model)
   if j:IsA("Motor6D") then
    local a,b=j.Part0,j.Part1
    if not a or not b then j:Destroy();continue end
-   j.Part0=parts[a] or a
-   j.Part1=parts[b] or b
-   if not j.Part0:IsDescendantOf(rig) or not j.Part1:IsDescendantOf(rig) then j:Destroy();continue end
+   local first,second=parts[a] or a,parts[b] or b
+   if not first:IsDescendantOf(rig) or not second:IsDescendantOf(rig) then j:Destroy();continue end
+   j.Part0,j.Part1=first,second
    j.Transform=CFrame.identity
   elseif j:IsA("AnimationConstraint") then
    j.Attachment0=remap(j.Attachment0)
@@ -63612,8 +63717,8 @@ end
 
 -- Anchor the cycle at each speed change so the client skin and server hurtboxes stay in phase.
 function Motion.phase(model: Model, now: number): number
-	local start = model:GetAttribute("DragonStrideAt") or now
-	local phase = model:GetAttribute("DragonStridePhase") or 0
+	local start = (model:GetAttribute("DragonStrideAt") :: number?) or now
+	local phase = (model:GetAttribute("DragonStridePhase") :: number?) or 0
 	return (phase + (now - start) * (if model:GetAttribute("SummonMoving") then .83 else .19)) % 1
 end
 
@@ -70782,7 +70887,7 @@ function A.rank(rows:{any}):number?
  table.sort(rows,function(a,b)
   if A.better(a,b) then return true end
   if A.better(b,a) then return false end
-  return a.id<b.id
+  return (a.id :: number)<(b.id :: number)
  end)
  if #rows<2 or not A.better(rows[1],rows[2]) then return nil end
  return rows[1].id
@@ -71289,7 +71394,8 @@ end
 
 function TreeRun.jump(s: State)
 	if s.failed then
-		for k,v in TreeRun.new() do (s :: any)[k] = v end
+		local initial = TreeRun.new() :: {[string]: number | boolean}
+		for k,v in initial do (s :: any)[k] = v end
 	end
 	s.started = true
 	s.request = s.time
@@ -71551,6 +71657,10 @@ local Profile = {}
 local VERSION = 2
 local HISTORY = 12
 local RECEIPTS = 128
+-- A relay can surface an unobserved older result after the hot receipt window
+-- has rolled. Preserve exact IDs across at least a six-hour relay lifetime,
+-- even at the minimum eligible match duration of 45 s (480 games).
+local RETIRED = 512
 local counters = {"games","wins","kills","deaths","assists"}
 type Totals = {games:number, wins:number, kills:number, deaths:number, assists:number}
 export type Entry = {
@@ -71560,6 +71670,7 @@ export type Entry = {
 export type Result = {id:string, at:number, mode:string, entry:Entry}
 export type Change = {key:string, hero:string, value:any, at:number}
 export type Batch = {matches:{Result}, changes:{[string]:Change}}
+export type Notice = {event:string, payload:any}
 type Row = {
 	id:string, mode:string, hero:string, won:boolean, draw:boolean, at:number,
 	kills:number, deaths:number, assists:number, grant:Progress.Grant?,
@@ -71567,6 +71678,7 @@ type Row = {
 export type Data = {
 	version:number, progress:Progress.State, preferences:any, modes:{[string]:Totals},
 	history:{Row}, receipts:{[string]:number}, through:number, stamps:{[string]:number},
+	pending:Batch?, retired:{[string]:number}, sealed:number,
 }
 
 local function counts():Totals
@@ -71590,11 +71702,13 @@ end
 function Profile.migrate(raw:any):Data
 	if raw==nil then
 		return {version=VERSION,progress=Progress.new(),preferences=Preferences.new(),
-			modes={Arena=counts(),SingleLane=counts()},history={},receipts={},through=0,stamps={}}
+			modes={Arena=counts(),SingleLane=counts()},history={},receipts={},through=0,stamps={},retired={},sealed=0}
 	end
 	assert(type(raw)=="table" and (raw.version==1 or raw.version==VERSION),"Unknown profile version")
 	local p:any=copy(raw)
 	if p.version==1 then
+		assert(p.accountXP~=nil or p.coins~=nil or p.mastery~=nil or p.modes~=nil
+			or p.preferences~=nil,"Unrecognized v1 profile")
 		local progress=Progress.new()
 		progress.xp=count(p.accountXP or 0)
 		progress.coins=count(p.coins or 0)
@@ -71613,7 +71727,25 @@ function Profile.migrate(raw:any):Data
 		p.version=VERSION
 	end
 	assert(type(p.history)=="table" and type(p.receipts)=="table" and type(p.stamps)=="table","Invalid account ledger")
-	count(p.through)
+	assert(p.pending==nil or (type(p.pending)=="table" and type(p.pending.matches)=="table"
+		and type(p.pending.changes)=="table"),"Invalid pending operations")
+	-- Legacy profiles have no exact IDs below their original watermark.
+	if p.retired==nil and p.sealed==nil then p.retired,p.sealed={},p.through end
+	assert(type(p.retired)=="table" and count(p.sealed)<=count(p.through),"Invalid receipt window")
+	local latestArchived=p.sealed
+	for _,window in {p.receipts,p.retired} do
+		for id,at in window do
+			assert(type(id)=="string","Invalid result identity")
+			count(at)
+			if window==p.retired then latestArchived=math.max(latestArchived,at) end
+		end
+	end
+	-- A legacy v2 writer during a rolling restart can move through without
+	-- retaining the corresponding IDs. Do not reopen its duplicate window.
+	if p.through>latestArchived then p.retired,p.sealed={},p.through end
+	for key,at in p.stamps do
+		assert(type(key)=="string" and type(at)=="number" and at>=0 and at<math.huge,"Invalid edit timestamp")
+	end
 	for _, mode in {"SingleLane","Arena"} do
 		for _,k in counters do count(p.modes[mode][k]) end
 	end
@@ -71623,14 +71755,20 @@ function Profile.migrate(raw:any):Data
 	count(a.latestDay)
 	assert(type(a.equipped)=="string" and type(a.purchased)=="table" and type(a.days)=="table"
 		and type(a.achievements)=="table" and type(a.mastery)=="table","Invalid progression")
+	for _,xp in a.mastery do count(xp) end
+	for _,value in a.achievements do count(value) end
+	for _,day in a.days do
+		assert(type(day.heroes)=="table" and type(day.values)=="table","Invalid daily progress")
+		for _,value in day.values do count(value) end
+	end
 	p.preferences=Preferences.migrate(p.preferences)
 	return p
 end
 
-local function accept(p:Data,r:Result):boolean
+local function accept(p:Data,r:Result):Progress.Grant?
 	local e=r.entry
-	if p.receipts[r.id] or r.at<=p.through or r.id=="" or not e.eligible or not Heroes[e.hero]
-		or (r.mode~="Arena" and r.mode~="SingleLane") then return false end
+	if p.receipts[r.id] or p.retired[r.id] or r.at<=p.sealed or r.id=="" or not e.eligible or not Heroes[e.hero]
+		or (r.mode~="Arena" and r.mode~="SingleLane") then return nil end
 	local g=Progress.grant(p.progress,{
 		hero=e.hero,mode=r.mode,at=r.at,won=e.won,eligible=e.eligible,
 		assists=e.assists,damage=e.damage,objectives=e.objectives,defense=e.defense,distinct=e.distinct,
@@ -71649,11 +71787,21 @@ local function accept(p:Data,r:Result):boolean
 	local n,oldest=0,math.huge
 	for _,at in p.receipts do n+=1; oldest=math.min(oldest,at) end
 	if n>RECEIPTS then
-		-- The watermark still rejects replays after the UI and ID windows roll off.
-		p.through=oldest
-		for id,at in p.receipts do if at<=oldest then p.receipts[id]=nil end end
+		p.through=math.max(p.through,oldest)
+		for id,at in p.receipts do
+			if at<=oldest then p.retired[id],p.receipts[id]=at,nil end
+		end
+		n,oldest=0,math.huge
+		for _,at in p.retired do n+=1;oldest=math.min(oldest,at) end
+		while n>RETIRED do
+			p.sealed=oldest
+			oldest=math.huge
+			for id,at in p.retired do
+				if at<=p.sealed then p.retired[id]=nil;n-=1 else oldest=math.min(oldest,at) end
+			end
+		end
 	end
-	return true
+	return g
 end
 
 function Profile.slot(key:string,hero:string):string
@@ -71662,13 +71810,66 @@ function Profile.slot(key:string,hero:string):string
 	return key.."/"..hero
 end
 
-function Profile.apply(raw:any, batch:Batch):Data
+-- Deltas live under the same key as their receipts. A retry on another server
+-- must retain the original result and UTC date, even if a new round has begun.
+function Profile.merge(first:Batch?,second:Batch?,owner:number):Batch
+	local out:Batch={matches={},changes={}}
+	local known:{[string]:boolean}={}
+	local function append(batch:Batch?)
+		if not batch then return end
+		for _,r in batch.matches do
+			assert(r.entry.userId==owner and r.entry.eligible and Heroes[r.entry.hero] and r.id~=""
+				and (r.mode=="SingleLane" or r.mode=="Arena"),"Invalid queued match")
+			count(r.at)
+			if not known[r.id] then
+				known[r.id]=true
+				table.insert(out.matches,r)
+			end
+		end
+		for slot,c in batch.changes do
+			local prev=out.changes[slot]
+			if not prev or prev.at<c.at then out.changes[slot]=c end
+		end
+	end
+	append(first)
+	append(second)
+	table.sort(out.matches,function(a:Result,b:Result) return a.at<b.at or (a.at==b.at and a.id<b.id) end)
+	return out
+end
+
+function Profile.stage(raw:any,batch:Batch,owner:number):Data
 	local p=Profile.migrate(raw)
-	for _,r in batch.matches do accept(p,r) end
+	p.pending=Profile.merge(p.pending,batch,owner)
+	return p
+end
+
+local function settle(p:Data,batch:Batch,notices:{Notice}?)
+	for _,r in batch.matches do
+		local hero=r.entry.hero
+		local before=if notices then Progress.totals(p.progress,hero) else nil
+		local grant=accept(p,r)
+		if notices then
+			if grant then
+				local daily,achievements=Progress.rewards(grant)
+				table.insert(notices,{event="Saved",payload={id=r.id,mode=r.mode,hero=hero,grant=grant,
+					before=before,after=Progress.totals(p.progress,hero),daily=daily,
+					achievements=achievements,cosmetics=#grant.milestones}})
+			else
+				table.insert(notices,{event="Duplicate",payload={id=r.id,mode=r.mode}})
+			end
+		end
+	end
 	for slot,c in batch.changes do
 		if (p.stamps[slot] or 0)>=c.at then continue end
 		if c.key=="Equip" then
-			if not Progress.equip(p.progress,c.value) then continue end
+			-- Stamp even a rejected purchase. An old request that lost the race
+			-- for the final tokens must never charge a later balance on retry.
+			local balance=p.progress.coins
+			if Progress.equip(p.progress,c.value) and notices then
+				local spent=balance-p.progress.coins
+				table.insert(notices,{event="Cosmetic",payload={seal=c.value,spent=spent,
+					balance=p.progress.coins,paid=spent>0}})
+			end
 		elseif c.key=="Layout" then
 			-- The validated layout is replaced as a unit, including resets.
 			p.preferences.loadouts[c.hero]=copy(c.value)
@@ -71677,6 +71878,18 @@ function Profile.apply(raw:any, batch:Batch):Data
 		end
 		p.stamps[slot]=c.at
 	end
+end
+
+function Profile.commit(raw:any,batch:Batch,owner:number,notices:{Notice}):Data
+	local p=Profile.stage(raw,batch,owner)
+	settle(p,p.pending :: Batch,notices)
+	p.pending=nil
+	return p
+end
+
+function Profile.apply(raw:any, batch:Batch):Data
+	local p=Profile.migrate(raw)
+	settle(p,batch,nil)
 	return p
 end
 
@@ -71854,6 +72067,28 @@ local function levelInfo(curve:{[number]:number}, total:number, base:number)
 	return level, if need==0 then 0 else total-curve[level], need
 end
 
+local function rankAt(level:number):number
+	local rank=1
+	while Config.Ranks[rank+1] and level>=Config.Ranks[rank+1].level do rank+=1 end
+	return rank
+end
+
+-- Lightweight projection for settlement events. Do not build the roster,
+-- cosmetics, daily UI and strings inside an UpdateAsync callback.
+function Progress.totals(p:State, hero:string)
+	local level=levelInfo(Config.Account,p.xp,1)
+	local mastery=levelInfo(Config.Mastery,p.mastery[hero] or 0,0)
+	return {xp=p.xp,coins=p.coins,level=level,rank=rankAt(level),mastery=mastery}
+end
+
+function Progress.rewards(grant:Grant):(number,number)
+	local daily=0
+	for _,task in Config.Daily do
+		if table.find(grant.unlocks,task.id) then daily+=1 end
+	end
+	return daily,#grant.unlocks-daily
+end
+
 local function taskView(tasks:{Task}, values:Counts)
 	local rows = {}
 	for _,t in tasks do
@@ -71879,8 +72114,7 @@ end
 
 function Progress.snapshot(p:State, now:number)
 	local level,xp,need = levelInfo(Config.Account,p.xp,1)
-	local rank = 1
-	while Config.Ranks[rank+1] and level >= Config.Ranks[rank+1].level do rank+=1 end
+	local rank = rankAt(level)
 	local following = Config.Ranks[rank+1]
 	local roster = {}
 	for _,id in heroIds do
@@ -75307,7 +75541,15 @@ local joined = Players.PlayerAdded:Connect(function(player) table.insert(arrival
 local CombatService = require(script.Parent.Services.CombatService)
 local combatOnly = game:GetService("RunService"):IsStudio() and workspace:GetAttribute("CombatOnlyTest") == true
 if not combatOnly then
-	require(script.Parent.Services.AccountService).start()
+	local Analytics = require(script.Parent.Services.GameAnalytics)
+	local Transport = require(script.Parent.Services.LobbyTransport)
+	Transport.pack = Analytics.pack
+	Transport.observe = Analytics.event
+	require(script.Parent.Services.TeamService).observe = Analytics.event
+	require(script.Parent.Services.VillageService).observe = Analytics.event
+	require(script.Parent.Services.CrossServerQueue).observe = Analytics.event
+	Analytics.start()
+	require(script.Parent.Services.AccountService).start(Analytics.event)
 	require(script.Parent.Services.HeroService).Start()
 	require(script.Parent.Services.MatchService).Start(arrivals)
 end
@@ -75615,6 +75857,7 @@ return Service
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Metrics=require(script.Parent.SimulationMetrics)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 -- Network/application boundary. Hero mechanics live in NarutoAbilityService/domain.
 local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
@@ -75652,7 +75895,7 @@ local Nagato=require(script.Parent.NagatoAbilityService)
 local NagatoDefs=require(Shared.Abilities.NagatoDefinitions)
 local Sasuke=require(script.Parent.SasukeAbilityService)
 local SasukeDefs=require(Shared.Abilities.SasukeDefinitions)
-type Session = { bucket: Limiter.Bucket, lastId: number, lastReply: number }
+type Session = { bucket: Limiter.Bucket, lastId: number, lastReply: number, reported: number }
 local sessions: {[Player]: Session} = {}
 local remote: RemoteEvent? = nil
 local started = false
@@ -75755,7 +75998,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if player.Parent ~= Players then return false,"Unavailable" end
 	local now = workspace:GetServerTimeNow()
 	local session = sessions[player]
-	if not session then session = {bucket=Limiter.new(Config.Burst,Config.RequestsPerSecond,now),lastId=0,lastReply=0}; sessions[player]=session end
+	if not session then session = {bucket=Limiter.new(Config.Burst,Config.RequestsPerSecond,now),lastId=0,lastReply=0,reported=0}; sessions[player]=session end
 	local allowed = Limiter.Consume(session.bucket,now)
 	local id,character,abilityId,target = ...
 	if typeof(id) ~= "number" or id ~= id or id%1 ~= 0 or id<1 or id>Config.MaxRequestId then return false,"Malformed" end
@@ -75764,6 +76007,15 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local aim: Vector3? = nil
 	local function result(ok: boolean,reason: string): (boolean,string)
 		local match=Teams.GetState()
+		if match and match.phase == "InProgress" and allowed and id > session.reported
+			and reason ~= "Malformed" and typeof(abilityId) == "string" and #abilityId <= 32
+			and player.Character == character and Teams.IsParticipant(player) then
+			local hero = Heroes.Heroes[tostring(player:GetAttribute("HeroId"))]
+			if hero and table.find(hero.Abilities,abilityId) then
+				session.reported = id
+				CombatMetrics.cast(player.UserId, match.roundId, now, abilityId, ok, reason)
+			end
+		end
 		local direction: Vector3? = nil
 		if ok and reason ~= "Cancelled" and aim and castRoot and startFrame
 			and player.Character == character and castRoot:IsDescendantOf(character) and not castRoot.Anchored then
@@ -75801,7 +76053,12 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local instance=character :: Instance
 	if not instance:IsA("Model") or instance~=player.Character then return result(false,"Malformed") end
 	local model=instance :: Model
-	if model:GetAttribute("Arena") and typeof(target)=="Instance" and target:IsA("Model") and target~=model and (target:GetAttribute("ArenaShield") or 0)>now then return result(false,"Target") end
+	if model:GetAttribute("Arena") and typeof(target)=="Instance" then
+		local selected = target :: Instance
+		if selected:IsA("Model") and selected~=model and ((selected:GetAttribute("ArenaShield") or 0) :: number)>now then
+			return result(false,"Target")
+		end
+	end
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
 	local rejection=castRejection(model,tostring(player:GetAttribute("HeroId")),Progression.Get(player),abilityId,now)
 	if rejection then return result(false,rejection) end
@@ -75908,6 +76165,9 @@ local function watchCooldowns(player: Player)
 			end
 		end
 		local function changed(name: string)
+			if CombatMetrics.forms[name] and player.Character == model then
+				CombatMetrics.form(player.UserId, model:GetAttribute("RoundId") :: number?, name, model:GetAttribute(name))
+			end
 			if name:sub(1,6)~="Ready_" then return end
 			local id=name:sub(7)
 			local finish=model:GetAttribute(name)
@@ -75934,6 +76194,7 @@ local function watchCooldowns(player: Player)
 end
 function Ability.Start()
 	if started then return end; started=true
+	CombatMetrics.configure(Config.Abilities, require(Shared.Config.ItemConfig))
 	Players.PlayerAdded:Connect(watchCooldowns)
 	for _,p in Players:GetPlayers() do watchCooldowns(p) end
 	Naruto.Start(); Naruto.Visual.Event:Connect(sendAll)
@@ -76101,6 +76362,7 @@ return require(game.ReplicatedStorage.Shared.Combat.AodaMeleeContact)
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.GameModeConfig)
 local Structures = require(script.Parent.StructureService)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Reset = require(script.Parent.StructureReset)
 export type Base = { model: Model, humanoid: Humanoid, root: BasePart, teamId: string, destroyed: boolean }
 local BaseService = { Destroyed = Instance.new("BindableEvent") }
@@ -76174,6 +76436,7 @@ function BaseService.Start(map: Folder, roundId: number?)
 						end
 					end
 				end
+				CombatMetrics.objective(epoch, "Base", workspace:GetServerTimeNow())
 				BaseService.Destroyed:Fire(base.teamId, epoch)
 			end
 		end
@@ -76216,6 +76479,7 @@ return BaseService
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Players = game:GetService("Players")
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
 local Logic = require(Shared.Game.ProgressionRules)
@@ -76388,8 +76652,14 @@ local function bind(player: Player, model: Model)
   bonusConnections[player]=model:GetAttributeChangedSignal("StrengthBonus"):Connect(function()
    if player.Character==model then Stats.RecalculateStats(player) end
   end)
+  -- Use the existing HUD observer. Spawns and HP rescaling are not healing.
+  local previous, maximum = humanoid.Health, humanoid.MaxHealth
   healthConnections[player] = humanoid.HealthChanged:Connect(function(health)
    if player.Character ~= model then return end
+   if health > previous and previous > 0 and maximum == humanoid.MaxHealth then
+    CombatMetrics.heal(player.UserId, health-previous)
+   end
+   previous, maximum = health, humanoid.MaxHealth
    local folder = Progression.GetFolder(player); if folder then folder:SetAttribute("CurrentHealth", health) end
   end)
   -- Stats may be applied while the lobby still locks the character's movement.
@@ -76397,6 +76667,7 @@ local function bind(player: Player, model: Model)
    if player.Character == model then Fighters.RefreshWalkSpeed(model) end
   end)
   Stats.RecalculateStats(player, true)
+  previous, maximum = humanoid.Health, humanoid.MaxHealth
  end)
 end
 function Stats.Start()
@@ -77680,7 +77951,8 @@ function CombatService.BotAttack(fighter: Fighters.Fighter, target: Model, now: 
 		or State.Gate(fighter.logic, fighter.profile, now) ~= "Ready" then return false end
 	local delta = (target:GetPivot().Position - fighter.root.Position) * Vector3.new(1,0,1)
 	local heading = if delta.Magnitude > .01 then delta.Unit else fighter.root.CFrame.LookVector
-	local intent = Strike.capture(fighter, {heading=heading, target=target, mode="Auto"})
+	local aim: Protocol.Aim = {heading=heading, target=target, mode="Auto"}
+	local intent = Strike.capture(fighter, aim)
 	if not intent or requestAttack(fighter, intent, now, fighter.logic.attackSerial+1) ~= "Started" then return false end
 	fighter.humanoid:Move(Vector3.zero)
 	fighter.root.CFrame = CFrame.lookAlong(fighter.root.Position, heading)
@@ -77958,6 +78230,8 @@ return CombatService
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Arena=require(script.Parent.ArenaService)
+local Players = game:GetService("Players")
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local ArenaRules=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Teams = require(script.Parent.TeamService)
@@ -78096,7 +78370,7 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 		humanoid=hp
 	end
  local now = workspace:GetServerTimeNow()
- if (target:GetAttribute("ArenaShield") or 0)>now then return 0 end
+ if ((target:GetAttribute("ArenaShield") or 0) :: number)>now then return 0 end
  local victimKind=target:GetAttribute("EntityKind")
  local hero=victimKind=="Hero"
  local farm=victimKind=="Minion" and ((target:GetAttribute("CampTier") or 0) :: number)<4
@@ -78136,18 +78410,23 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
  end
  -- Snapshot before incoming modifiers, armor and overkill clipping.
  local criticalAmount = if critical then amount else nil
+ local incomingPower = amount
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
   elseif DamageService.IsMagical(kind) then amount*=.7 end
  end
-	if ArenaRules.active(attacker,1,now) then amount*=1.15 end
+	if ArenaRules.active(attacker,1,now) then amount*=1.15; incomingPower*=1.15 end
 	local unblocked=amount
 	if ArenaRules.active(target,5,now) then amount*=.8 end
 	local modifier=incoming[tostring(target:GetAttribute("HeroId"))];if modifier then amount=modifier(target,amount,kind,attacker) end
  for _,handler in globalIncoming do amount=handler(target,amount,kind) end
 	local before = humanoid.Health
-	if attacker:GetAttribute("NativeNarutoClone") == true then amount *= (attacker:GetAttribute("OutgoingDamageMultiplier") :: number) end
+	if attacker:GetAttribute("NativeNarutoClone") == true then
+		local multiplier = attacker:GetAttribute("OutgoingDamageMultiplier") :: number
+		amount *= multiplier
+		incomingPower *= multiplier
+	end
 	if target:GetAttribute("NativeNarutoClone") == true then amount *= (target:GetAttribute("IncomingDamageMultiplier") :: number) end
 	local stats = Stats.GetForModel(target)
  if stats and kind=="Attack" then amount *= 1 - stats.BasicAttackReduction end
@@ -78170,12 +78449,33 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 		local match = Teams.GetState()
 		if match then amount *= Pacing.structureDamage(Pacing.elapsed(match.phase, match.startedAt, workspace:GetServerTimeNow())) end
 	end
+	local reduction = math.max(0, incomingPower-amount)
 	amount=math.min(amount,damageCap or math.huge)
+	local beforeShield = amount
  if hero then amount=Equipment.absorb(target,amount,DamageService.IsMagical(kind),kind=="Attack",now) end
  humanoid:TakeDamage(math.min(amount,before))
 	local dealt = math.max(0, before - humanoid.Health)
+	-- Report mitigation separately from HP lost. Overkill and per-cast caps
+	-- cannot inflate shields. A fully absorbed hit still counts as protection.
+	if hero then
+		local victim = Players:GetPlayerFromCharacter(target)
+		if victim then
+			CombatMetrics.received(victim.UserId, dealt, reduction + math.max(0, beforeShield-amount))
+		end
+	end
 	if target:GetAttribute("Arena") and dealt>0 then Arena.hit(attacker,target,dealt,unblocked-amount,now) end
 	if dealt > 0 then
+		if kind == "Attack" and attacker:GetAttribute("EntityKind") == "Hero" then
+			local owner = Players:GetPlayerFromCharacter(attacker)
+			if owner then CombatMetrics.attack(owner.UserId, now) end
+		elseif hero and attacker:GetAttribute("EntityKind") == "Summon" then
+			local owner = attacker:GetAttribute("SummonOwner")
+			if typeof(owner) == "number" and not attacker:GetAttribute("TrainingBotId") then
+				local clone = attacker:GetAttribute("NativeNarutoClone") or attacker:GetAttribute("HeroClone")
+					or attacker:GetAttribute("NativeMeditationClone") or attacker:HasTag("MadaraWoodClone")
+				CombatMetrics.summon(owner, clone == true, dealt)
+			end
+		end
   if hero then Equipment.threshold(target,humanoid,before,now) end
   Equipment.contact(attacker,target,kind=="Attack",spellHit,now)
   if source and source.Wound>0 and hero and ((target:GetAttribute("WoundedUntil") or 0) :: number)<now+2.8 then
@@ -78361,6 +78661,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
 local Rules = require(Shared.Game.ProgressionRules).configure(Config, require(Shared.Config.ItemConfig).Items)
 local Teams = require(script.Parent.TeamService)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Economy = { GoldChanged = Instance.new("BindableEvent"), GoldSpent = Instance.new("BindableEvent") }
 local balances: { [Player]: number } = {}
 local function roundId(): number? local state = Teams.GetState(); return if state then state.roundId else nil end
@@ -78387,6 +78688,7 @@ function Economy.AddGold(player: Player, amount: number, reason: string): number
  local before = balances[player]
  local after = Rules.balanceAfter(before, amount, false); if not after then return 0 end
  balances[player] = after
+ CombatMetrics.gold(player.UserId,after-before)
  if after ~= before then Economy.GoldChanged:Fire(player, after, after - before, reason, roundId()) end
  return after - before
 end
@@ -78396,6 +78698,7 @@ function Economy.SpendGold(player: Player, amount: number, reason: string): bool
  local after = Rules.balanceAfter(before, amount, true); if not after then return false end
  -- No yield between balance validation and commit.
  balances[player] = after; Economy.GoldChanged:Fire(player, after, after - before, reason, roundId())
+ CombatMetrics.gold(player.UserId,after-before)
  Economy.GoldSpent:Fire(player, amount, reason); return true
 end
 function Economy.Remove(player: Player) balances[player] = nil end
@@ -78482,7 +78785,7 @@ local function effectiveSpeed(model: Model,speed: number): number
   elseif ((model:GetAttribute("SmokeUntil") or 0) :: number)>gearNow then 1.3
   elseif ((model:GetAttribute("MarchUntil") or 0) :: number)>gearNow then 1.25 else 1
  speed*=sprint
- if model:GetAttribute("ArenaBuff")==2 and (model:GetAttribute("ArenaBuffUntil") or 0)>now then speed*=1.2 end
+ if model:GetAttribute("ArenaBuff")==2 and ((model:GetAttribute("ArenaBuffUntil") or 0) :: number)>now then speed*=1.2 end
  if math.max((model:GetAttribute("PulseUntil") or 0) :: number,(model:GetAttribute("BlinkSlowUntil") or 0) :: number)>gearNow then speed*=.65 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
@@ -78797,7 +79100,7 @@ local function applyStun(fighter: Fighter, duration: number, interrupt: boolean)
 	local now = Workspace:GetServerTimeNow()
 	if fighter.character:GetAttribute("Arena") and duration>0 then
 		local m=fighter.character
-		if (m:GetAttribute("ArenaShield") or 0)>now then return end
+		if ((m:GetAttribute("ArenaShield") or 0) :: number)>now then return end
 		local record=controls[m]
 		if not record or now-record.last>=5 then record={last=now,count=0};controls[m]=record end
 		if record.count>=3 then return end
@@ -78958,6 +79261,12 @@ function FighterStateService.Start()
 	Players.PlayerRemoving:Connect(function(player) task.defer(releasePlayer, player) end)
 	for _, player in Players:GetPlayers() do bindPlayer(player) end
 end
+
+function FighterStateService.Illusion(target: Model, now: number)
+	local fighter = FighterStateService.GetOrCreate(target)
+	if fighter then FighterStateService.Sleep(fighter,now,3,true) end
+end
+Equipment.bindCombat(FighterStateService.RefreshWalkSpeed, FighterStateService.Illusion)
 
 return FighterStateService
 ]]></ProtectedString>
@@ -81361,6 +81670,7 @@ return Appearance
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Metrics=require(script.Parent.SimulationMetrics)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
@@ -81446,6 +81756,7 @@ end
 function Progression.AddXP(player: Player, amount: number): number
  local data = records[player]; if not data or not Economy.IsEligible(player) then return 0 end
  local levels, accepted = Rules.addXP(data, amount)
+ if levels > 0 then CombatMetrics.level(player.UserId,data.Level,levels,workspace:GetServerTimeNow()) end
  if accepted > 0 then
   local match = Teams.GetState()
   Progression.Publish(player,true); Progression.Changed:Fire(player, "XP", levels, if match then match.roundId else nil)
@@ -81571,6 +81882,7 @@ function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 	player:SetAttribute("DraftHighlight", heroId)
 	player:SetAttribute("HeroId", heroId)
 	player:SetAttribute("HeroChosenRound", state.roundId)
+	Teams.observe(player,"Chosen",nil)
 	Teams.RequestHeroSpawn(player)
 	return true, heroId
 end
@@ -81748,6 +82060,7 @@ return Hitboxes
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Metrics=require(script.Parent.SimulationMetrics)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -81827,6 +82140,14 @@ local function trade(player: Player, ...: any): (boolean, string)
  local ok, success, reason = pcall(transaction)
  session.busy = false
  if not ok then warn("[Shop] " .. tostring(success)); return false, "Unavailable" end
+ if success then
+  if not selling then CombatMetrics.purchase(player.UserId,itemId,now) end
+  if item.Permanent then
+   local profile = Progression.Get(player)
+   local hero = tostring(player:GetAttribute("HeroId"))
+   if profile then CombatMetrics.inventory(player.UserId,hero,profile.Owned,Items.Builds[hero]) end
+  end
+ end
  return success, reason
 end
 function Shop.TryPurchase(player: Player, ...: any): (boolean, string)
@@ -84042,6 +84363,7 @@ local Directory = require(script.Parent.RejoinDirectory)
 local Reconnect = require(script.Parent.ReconnectState)
 local World = require(script.Parent.RoundWorld)
 local Results = require(script.Parent.RoundResults)
+local Analytics = require(script.Parent.GameAnalytics)
 local draft: Rules.Draft? = nil
 local waiting = false
 
@@ -84148,7 +84470,17 @@ local function finish(current: Rules.State, reason: string)
 	replica:SetAttribute("FinishReason",reason)
 	replica:SetAttribute("ResultsEnds",workspace:GetServerTimeNow() + Windows.ResultsSeconds)
 	for _, key in {"DraftEnds","LoadingEnds","OpponentEnds"} do replica:SetAttribute(key,nil) end
-	Results.publish(replica,current.winner,reason)
+	Results.publish(replica,current.winner,reason,function(rows)
+		local participant:number?=nil
+		for _,p in Players:GetPlayers() do
+			if Teams.IsParticipant(p) then
+				participant=participant or p.UserId
+				Analytics.event(p,"Finish",{reason=reason,seconds=math.max(0,current.finishedAt-current.startedAt),
+					row=rows:FindFirstChild(tostring(p.UserId))})
+			end
+		end
+		Analytics.finish(current.roundId,participant)
+	end)
 	votes(replica)
 	Strike.reset()
 	TrainingBots.stop()
@@ -84174,7 +84506,10 @@ end
 
 local function cancel(current: Rules.State, now: number, inactive: {Player}?)
 	if not Rules.finish(current,now,nil) then return end
-	for _, player in inactive or {} do Teams.LeaveResults(player,"Village") end
+	for _, player in inactive or {} do
+		Analytics.event(player,"Aborted",if current.startedAt>0 then "Left" elseif player:GetAttribute("DraftReadyRound")==current.roundId then "AFK" else "Loading")
+		Teams.LeaveResults(player,"Village")
+	end
 	finish(current,"Cancelled")
 end
 
@@ -84337,6 +84672,7 @@ function MatchService.Start(arrivals: {Player}?)
 		for _, key in {"MatchMode","ReplayVotes","ReplayRequired","ReplayAvailable","FinishReason","ResultsEnds"} do
 			replicated:SetAttribute(key,nil)
 		end
+		Analytics.reset()
 		Results.clear(replicated)
 		World.reset(arena,initial.roundId)
 		Reconnect.reset()
@@ -84357,6 +84693,7 @@ function MatchService.Start(arrivals: {Player}?)
 		if action == "Replay" then
 			if p:GetAttribute("ReplayVoted") or not full() or not replicated:GetAttribute("ReplayAvailable") then return end
 			p:SetAttribute("ReplayVoted",true)
+			Analytics.event(p,"Voted")
 			if votes(replicated) == Teams.ExpectedPlayers() then reset(true) end
 		elseif action == "ChangeMode" or action == "Village" or (action == "Search"
 			and (replicated:GetAttribute("FinishReason") == "Cancelled" or replicated:GetAttribute("FinishReason") == "Empty")) then
@@ -84420,6 +84757,10 @@ function MatchService.Start(arrivals: {Player}?)
 				spacing = MinionConfig.UpdateInterval / phases
 				phase, cycleStart = phases + 1, 0
 				Teams.BeginCombat()
+				Analytics.begin(current.roundId,layout.id,current.startedAt)
+				for _,p in Players:GetPlayers() do
+					if Teams.IsParticipant(p) then Analytics.event(p,"Battle") end
+				end
 				Damage.SetEnabled(true)
 				if workspace:GetAttribute("TrainingSize") then
 					local human = Teams.Host()
@@ -85259,6 +85600,7 @@ return Grid
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local KunaiSlow=require(script.Parent.KunaiSlow)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Targets = require(script.Parent.AbilityTargetService)
 local Strike = require(script.Parent.NpcStrike)
@@ -85279,6 +85621,7 @@ export type Minion = {
 	stats: Config.Stats, route: { Vector3 }, waypoint: number, target: Model?, mode: string,
 	nextAttack: number, spawnedAt: number, deadAt: number?, lastPosition: Vector3,
 	progressAt: number, recoveries: number, recoveryUntil: number, recoveryGoal: Vector3?,
+	recoveryPending: boolean?,
 	aimTarget: BasePart?, attackDelay: number?,
 	projectedAt: Vector3?, segment: number, fraction: number, road: Vector3,
 	serial: number, combatTarget: Model?, combatOffset: Vector3?,
@@ -85730,6 +86073,10 @@ local function move(npc: Minion, goal: Vector3, now: number, closeGap: boolean?)
 	setMode(npc, "Moving")
 	local displacement = (npc.root.Position - npc.lastPosition) * Vector3.new(1, 0, 1)
 	if displacement.Magnitude >= Config.ProgressDistance then
+		if npc.recoveryPending then
+			npc.recoveryPending = nil
+			CombatMetrics.recovery("Moved")
+		end
 		npc.lastPosition = npc.root.Position; npc.progressAt = now
 	end
 	local congestion = collectNeighbors(npc)
@@ -85757,6 +86104,7 @@ local function move(npc: Minion, goal: Vector3, now: number, closeGap: boolean?)
 				if offset then offset.Magnitude else -1, tostring(npc.root.Anchored))
 		end
 		if npc.recoveries > Config.MaxRecoveryAttempts then
+			CombatMetrics.recovery("Despawn")
 			warn(string.format("[Minions] Despawn stuck %s lane=%s waypoint=%d", npc.model.Name, npc.lane, npc.waypoint)..details)
 			AI.Remove(npc.model); return
 		end
@@ -85765,6 +86113,8 @@ local function move(npc: Minion, goal: Vector3, now: number, closeGap: boolean?)
 		if side.Magnitude > 0.01 then side = side.Unit else side = Vector3.zAxis end
 		npc.recoveryGoal = npc.root.Position + side * Config.RecoveryOffset * (if npc.recoveries % 2 == 1 then 1 else -1)
 		npc.recoveryUntil = now + 1
+		npc.recoveryPending = true
+		CombatMetrics.recovery("Attempt")
 		warn(string.format("[Minions] Recovery %d/%d: %s %s", npc.recoveries, Config.MaxRecoveryAttempts, npc.model.Name, npc.lane)..details)
 	end
 	local destination=if now<npc.passUntil and npc.passGoal then npc.passGoal
@@ -89626,6 +89976,7 @@ return RequestLimiter
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Metrics=require(script.Parent.SimulationMetrics)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Training = require(game:GetService("ReplicatedStorage").Shared.Game.TrainingRules)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Players = game:GetService("Players")
@@ -89689,8 +90040,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
   Rules.shareLane(plan,minion.Gold,if Mode.Layout().id=="Classic" then Config.ClassicShare else Config.SingleLaneShare)
  end
  local arena=Mode.Layout().id=="Arena"
+ local final=false
  if arena then
-  if event.kind~="Hero" or not event.victimUserId or event.at>=state.startedAt+require(Shared.Game.ArenaRules).Duration then return end
+  local arenaRules=require(Shared.Game.ArenaRules)
+  if event.kind~="Hero" or not event.victimUserId or event.at>=state.startedAt+arenaRules.Duration then return end
+  final=event.at>=state.startedAt+arenaRules.Duration-arenaRules.Final
   require(script.Parent.ArenaService).death(event,plan,recipients)
  elseif event.kind=="Hero" and event.victimUserId then
   -- PlayerRemoving may have taken the snapshot in the same frame as
@@ -89701,6 +90055,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
   end
  end
  local killer = event.killer
+ if event.kind=="Hero" and event.victimUserId and recipients[event.victimUserId] then
+  CombatMetrics.death(event.victimUserId,event.at,final)
+ elseif event.kind=="Minion" and event.minionType=="Guard" then
+  CombatMetrics.objective(state.roundId,"Guard",event.at)
+ end
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then
   local attacker = if killer.userId then recipients[killer.userId] else nil
   local victim = if event.victimUserId then recipients[event.victimUserId] else nil
@@ -89722,6 +90081,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    local teamId=if bots then bots.grant(id,grant) else nil
    if teamId and grant.Kills>0 then teamKills[teamId]=(teamKills[teamId] or 0)+grant.Kills end
    continue
+  end
+  if event.kind=="Hero" and event.victimUserId and (grant.Kills>0 or grant.Assists>0) then
+   CombatMetrics.takedown(id,event.victimUserId,event.at,grant.Kills>0,final)
+  elseif grant.MinionKills>0 and event.minionType~="Guard" then
+   CombatMetrics.lastHit(id,event.model:GetAttribute("CampTier") :: number?)
   end
   if not arena and grant.XP > 0 then Progression.AddXP(player, grant.XP) end
   if not arena and grant.Gold > 0 then
@@ -90123,7 +90487,8 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   if not (Reach.distance(victim,point-r.Position)<=range+1) then return false,"Слишком далеко" end
  end
  if steering then Fire.Steer(s,point,now);return true,"Cast" end
- if id=="Aoda" and not ValleyGround.allows(s.model,point,2) then return false,"Нет места для призыва" end
+ local summon = id=="Aoda"
+ if summon and not ValleyGround.allows(s.model,point,2) then return false,"Нет места для призыва" end
  local teleport:CFrame?=nil;local swapOther:CFrame?=nil
  if id=="Amenotejikara" then
   if secondAmeno and victim then
@@ -90153,7 +90518,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   s.ready[opening.key]=if noCD then now else now+forestCooldown(s.model,now,opening.cd)
  end
  if not secondAmeno then s.ready[key]=now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown(id,rank))) end
- if id~="Aoda" and Artifact.cast(s.model,id,cost,now,victim) then return true,"Accepted" end
+ if not summon and Artifact.cast(s.model,id,cost,now,victim) then return true,"Accepted" end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)
  if id=="SusanooEnd" then form(s,0,0)
@@ -90234,7 +90599,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  elseif id=="ChibakuDrop" then
   local points=s.spheres;s.spheres={};s.sphereGoal=nil;emit(s,"ChibakuDrop",r.Position,radius,.9,{points=points})
   later(s,.9,function() local seen={};for _,p in points do inArea(s,p,radius,400+3*agi,nil,seen);emit(s,"ChibakuImpact",p,radius,.6) end end)
- elseif id=="Aoda" then
+ elseif summon then
   local ok=require(script.Parent.SasukeSummonService).Spawn(s.model,player,rank,point,Service.Visual,function()
    return sessions[player]==s and valid(s)
   end)
@@ -91309,8 +91674,8 @@ function Service.Register(model: Model): Structure
 		local towers = lanes[record.lane]
 		if not towers then towers = {}; lanes[record.lane] = towers end
 		table.insert(towers, record)
-		table.sort(towers, function(a, b)
-			return (a.model:GetAttribute("TowerTier") or 1) < (b.model:GetAttribute("TowerTier") or 1)
+		table.sort(towers, function(a: Structure, b: Structure)
+			return ((a.model:GetAttribute("TowerTier") or 1) :: number) < ((b.model:GetAttribute("TowerTier") or 1) :: number)
 		end)
 	end
 	records[model] = record; return record
@@ -91466,7 +91831,7 @@ local Mode = require(script.Parent.GameModeService)
 type ArenaSpawn = (Player, Model, boolean) -> ()
 local arenaSpawn: ArenaSpawn
 local A=require(Shared.Game.ArenaRules)
-local TeamService = {}
+local TeamService = {observe=function(_p:Player, _key:string, _value:any?) end}
 local neutral: { [Model]: boolean } = setmetatable({}, { __mode = "k" })
 function TeamService.RegisterNeutral(model: Model) neutral[model] = true end
 function TeamService.RemoveNeutral(model: Model) neutral[model] = nil end
@@ -91673,6 +92038,7 @@ local function characterAdded(player: Player, character: Model)
 			character:SetAttribute("CombatDisabled", frozen or character:GetAttribute("Restoring") == true)
 		end
 		player:SetAttribute("HeroSpawnReady", true)
+		TeamService.observe(player,"Spawn",nil)
 		player:SetAttribute("RespawnAt", nil)
 		deaths[player] = humanoid.Died:Connect(function()
 			player:SetAttribute("HeroSpawnReady", false)
@@ -91721,6 +92087,7 @@ local function add(player: Player)
 	local id: string? = if allowed and current.phase ~= "Finished" then Roster.join(members,player.UserId,now) else nil
 	if not id and Mode.RequiresHeroSelection() then
 		-- Stale transfers and unreserved arrivals never consume a seat.
+		if reconnect then TeamService.observe(player,"ReturnOutcome","Rejected") end
 		player:SetAttribute("Spectating",true)
 		player.Neutral = true
 		Village.exit(player,nil)
@@ -91746,6 +92113,7 @@ local function add(player: Player)
 			if not restored then
 				-- Roster.join cleared the reservation. Roll it back without
 				-- extending the window or consuming the original return route.
+				TeamService.observe(player,"ReturnOutcome","RestoreFailed")
 				Roster.leave(members,player.UserId,expires)
 				syncCounts()
 				player.Neutral = true
@@ -91765,6 +92133,7 @@ local function add(player: Player)
 			player:SetAttribute("ArrivalUsed",true)
 			player:SetAttribute("DraftReadyRound",current.roundId)
 			Directory.release(player.UserId)
+			TeamService.observe(player,"ReturnOutcome","Restored")
 		end
 	else
 		-- Roblox permits clearing these object references; the API definitions omit nil.
@@ -91821,6 +92190,7 @@ local function startGroup(mode: string, group: {Player}, training: number?, user
 			p:SetAttribute("Eliminated",false)
 			p.RespawnLocation = (assert(map) :: any).SpawnPoints[id].Hero
 			Village.lock(p)
+			TeamService.observe(p,"Draft",{round=current.roundId,mode=mode,size=training or #group,bots=training~=nil})
 		else
 			p.Neutral = true
 			p:SetAttribute("TeamId",nil)
@@ -91970,13 +92340,16 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 	Players.PlayerRemoving:Connect(function(player)
 		local index = table.find(visitors,player)
 		if index then table.remove(visitors,index) end
-		TeamService.Disconnect(player)
-		if Mode.Layout().id=="Arena" then
+		-- A rejected second arrival is a visitor. Its PlayerRemoving can run
+		-- after the original account has already reclaimed its combat seat.
+		local ownsSeat = connections[player] ~= nil and player:GetAttribute("Spectating") ~= true
+		if ownsSeat then TeamService.Disconnect(player) end
+		if ownsSeat and Mode.Layout().id=="Arena" then
 			local side=match.teams[A.team(player.UserId)]
 			if side then side.active=false end
 		end
-		local wasAssigned = roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
-		if roster then
+		local wasAssigned = ownsSeat and roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
+		if ownsSeat and roster then
 			-- Reserved members were detached by Disconnect before profile teardown.
 			if not Mode.RequiresHeroSelection() and match.phase == "InProgress" then
 				Roster.leave(roster,player.UserId,math.huge)
@@ -92252,6 +92625,7 @@ return Reward
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Targets = require(script.Parent.AbilityTargetService)
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players = game:GetService("Players")
 local Config = require(Shared.Config.TowerConfig)
@@ -92324,6 +92698,7 @@ local function refreshProtection()
 end
 local function destroy(tower: Tower)
 	if not Rules.destroy(tower.logic) then return end
+	CombatMetrics.objective(currentRound, "Tower", workspace:GetServerTimeNow())
 	table.clear(tower.flights)
 	local record = tower.structure
 	record.model:SetAttribute("IsDestroyed", true); mode(tower, "Destroyed")
@@ -92574,12 +92949,14 @@ end
 
 -- A player may request an attack order, never choose which unit tanks the next shot.
 local nextOrder: {[Player]: number} = setmetatable({}, {__mode="k"}) :: any
-function Service.Order(player: Player, victim: any)
+function Service.Order(player: Player, target: unknown)
 	local now = workspace:GetServerTimeNow()
 	if now < (nextOrder[player] or 0) then return end
 	nextOrder[player] = now+.1
 	local actor = player.Character
-	if not actor or typeof(victim) ~= "Instance" or not victim:IsA("Model") or victim == actor
+	if not actor or typeof(target) ~= "Instance" then return end
+	local victim = target :: Instance
+	if not victim:IsA("Model") or victim == actor
 		or not Config.Targets[tostring(victim:GetAttribute("EntityKind"))] or not Damage.CanAct(actor)
 		or actor:GetAttribute("CombatState") == "Stunned" or ((actor:GetAttribute("SleepUntil") or 0) :: number)>now
 		or not Damage.CanUseBasicAttack(actor) or not Damage.CanAct(victim) or Teams.IsNeutral(victim)
@@ -92823,7 +93200,9 @@ local function dragon(c:any,pet:Pet,first:Model,point:Vector3)
 			if delta.Magnitude>.01 then
 				local nextPos=pos+delta.Unit*math.min(step,delta.Magnitude)
 				-- Sample the roof ahead and under the head before descending past a wall.
-				local skip:{Instance}={spirit.Parent,c.source}
+				local parent = spirit.Parent
+				if not parent then break end
+				local skip:{Instance}={parent,c.source}
 				if target then table.insert(skip,target) end
 				params.FilterDescendantsInstances=skip
 				local flat=delta*Vector3.new(1,0,1)
@@ -94358,10 +94737,7 @@ function Field.eyeStrike(model:Model,root:BasePart,enemy:Model,agility:number,ra
 	end
 	Field.hit(model,enemy,1.5*agility,0)
 end
-function Field.illusion(target:Model,now:number)
- local fighter=Fighters.GetOrCreate(target)
- if fighter then Fighters.Sleep(fighter,now,3,true) end
-end
+Field.illusion = Fighters.Illusion
 local transit:{[Model]:()->()}={}
 function Field.dimension(source:Model,target:Model,seconds:number?):boolean
 	local root=target:FindFirstChild("HumanoidRootPart")
@@ -104766,11 +105142,20 @@ local toggles:{[string]:boolean}={
  GuyGate=true,SageMode=true,MeditationCast=true,ZabuzaDemon=true,KCM=true,Kurama=true,CellRecovery=true
 }
 local reflectSleep:{[string]:boolean}={MadaraIllusion=true,ObitoIllusion=true,KakashiGenjutsu=true,SasukeGenjutsu=true,ItachiBind=true}
+-- Fighter state consumes equipment effects. Bind the two reverse callbacks
+-- once so that a reflected illusion never needs to load a hero's combat graph.
+local refreshSpeed: (Model)->()
+local reflect: (Model,number)->()
+function Effects.bindCombat(refresh: (Model)->(), illusion: (Model,number)->())
+ refreshSpeed, reflect = refresh, illusion
+end
 function Effects.block(m:Model,victim:any,id:string,now:number):boolean
- if typeof(victim)=="Instance" and victim:IsA("Model") and victim~=m and victim:GetAttribute("EntityKind")=="Hero"
-  and victim:GetAttribute("TeamId")~=m:GetAttribute("TeamId") and Effects.startCooldown(victim,"Yata",now) then
-  combat(m,now);combat(victim,now)
-  if reflectSleep[id] then require(script.Parent.KakashiField).illusion(m,now) end
+ if typeof(victim)~="Instance" then return false end
+ local target = victim :: Instance
+ if target:IsA("Model") and target~=m and target:GetAttribute("EntityKind")=="Hero"
+  and target:GetAttribute("TeamId")~=m:GetAttribute("TeamId") and Effects.startCooldown(target,"Yata",now) then
+  combat(m,now);combat(target,now)
+  if reflectSleep[id] then reflect(m,now) end
   return true
  end
  return false
@@ -104823,10 +105208,9 @@ function Effects.contact(m:Model,t:Model,attack:boolean,spell:boolean,now:number
    m:SetAttribute("BlinkStrikeUntil",nil)
    local deadline=now+2
    t:SetAttribute("BlinkSlowUntil",deadline)
-   local fighters=require(script.Parent.FighterStateService)
-   fighters.RefreshWalkSpeed(t)
+   refreshSpeed(t)
    task.delay(2,function()
-    if t.Parent and t:GetAttribute("BlinkSlowUntil")==deadline then fighters.RefreshWalkSpeed(t) end
+    if t.Parent and t:GetAttribute("BlinkSlowUntil")==deadline then refreshSpeed(t) end
    end)
   end
   if not hero then s.last=nil;s.strikes=0;s.gloves=0;return end
@@ -346856,6 +347240,7 @@ return Ground
 <ProtectedString name="Source"><![CDATA[--!strict
 -- One active Arena at a time. clear() releases the board and restores the scene.
 local Players=game:GetService("Players")
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Http=game:GetService("HttpService")
 local Shared=game.ReplicatedStorage.Shared
 local A=require(Shared.Game.ArenaRules)
@@ -347076,6 +347461,7 @@ function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:
  end
  if ((victim:GetAttribute("ArenaCombat") :: number?) or 0)<now+A.Rest-.2 then victim:SetAttribute("ArenaCombat",now+A.Rest) end
  owner.damage+=amount
+ if not bots[owner.id] then CombatMetrics.tierDamage(owner.id,amount) end
  row.absorbed+=math.max(0,blocked)
  local recent=hits[victim] or {}
  hits[victim]=recent
@@ -347176,7 +347562,9 @@ function Arena.step(now:number):boolean
    m:PivotTo(CFrame.new(origin+offset+Vector3.yAxis*4))
   end
   if A.outside(m,deadline-now,delta.Magnitude,zone) then
+   local before = h.Health
    h.Health=math.max(0,h.Health-h.MaxHealth*.09*dt)
+   if p then CombatMetrics.zone(id,before-h.Health,h.Health<=0) end
    m:SetAttribute("ArenaCombat",now+A.Rest)
   elseif not inRoom and ((m:GetAttribute("ArenaCombat") :: number?) or 0)<=now and h.Health<h.MaxHealth then
    heal(m,.03*dt,0)
@@ -347190,6 +347578,7 @@ function Arena.step(now:number):boolean
   if h.Health>0 and pickup and now>=scrollAt and (root.Position-pickup).Magnitude<=6 and not m:GetAttribute("ObitoPhase") then
    -- Claim first so a single scroll cannot refresh two overlapping heroes.
    schedule(scrollAt)
+   if p then CombatMetrics.scroll(id,buff) end
    if buff==A.RefreshScroll then
     if p then resetCooldowns(p)
     else
@@ -347239,6 +347628,7 @@ return Arena
 <ProtectedString name="Source"><![CDATA[--!strict
 -- One session per round. The replicated values are presentation only.
 local Players=game:GetService("Players")
+local CombatMetrics = require(script.Parent.CombatMetrics)
 local Shared=game.ReplicatedStorage.Shared
 local items=require(Shared.Config.ItemConfig).Items
 local L=require(Shared.Game.ArenaLoot)
@@ -347329,6 +347719,8 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
  local function release(uid:number,now:number,pos:Vector3,incoming:Drop?):boolean
   local slot=held[uid]
   if not slot then return false end
+  -- credit() advances the legendary timer. Capture the full holding interval first.
+  if not board[uid].bot then CombatMetrics.release(uid,slot.id,now-slot.since,true) end
   local legendary=credit(uid,now)
   slot.model:SetAttribute("ArenaGearToken",nil)
   slot.model:SetAttribute("ArenaGearRegen",nil)
@@ -347368,6 +347760,7 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   Effects.attachArena(m,d.memory)
   m:SetAttribute("ArenaShield",nil)
   if p then
+   CombatMetrics.pickup(uid,d.id,L.Tier[d.id],slot ~= nil)
    Progress.Publish(p)
    Stats.RecalculateStats(p)
    if slot and workspace:GetAttribute("TrainingSize") then
@@ -347430,7 +347823,11 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
  function session.close(at:number?)
   if closed then return end
   closed=true
-  for uid in held do credit(uid,math.min(finish,at or workspace:GetServerTimeNow())) end
+  local untilAt=math.min(finish,at or workspace:GetServerTimeNow())
+  for uid,slot in held do
+   if not board[uid].bot then CombatMetrics.release(uid,slot.id,untilAt-slot.since,false) end
+   credit(uid,untilAt)
+  end
   folder:Destroy()
   table.clear(held)
   table.clear(drops)
@@ -347451,12 +347848,19 @@ local Teleport = game:GetService("TeleportService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.GameModeConfig)
 local readTicket = require(Shared.Game.LobbyTicket)
-local Transport = {}
+local Transport = {
+	observe = function(_p:Player, _key:string, _value:any?) end,
+	pack = nil :: (({Player},any)->any)?,
+}
 
 function Transport.arrival(player: Player): (string?, number?, number?, string?, {number}?)
 	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then return nil, nil, nil, nil, nil end
 	local join = player:GetJoinData()
 	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then return nil, nil, nil, nil, nil end
+	local data: any = join.TeleportData
+	if typeof(data) == "table" and typeof(data.expires) == "number" and data.expires <= workspace:GetServerTimeNow() then
+		return nil, nil, nil, nil, nil
+	end
 	local mode, count, training, users = readTicket(join.TeleportData, player.UserId, Config.TeamCapacity * #Config.Teams)
 	-- The routing ID is shared across all source servers. The per-request
 	-- failure token below is unique to each local TeleportAsync call.
@@ -347486,7 +347890,10 @@ local function fail(player: Player, ticket: string)
 	local transfer = pending[player]
 	if not transfer or transfer.ticket ~= ticket then return end
 	clear(player)
-	if player.Parent == Players then transfer.failed(player) end
+	if player.Parent == Players then
+		Transport.observe(player,"TransferFailed",nil)
+		transfer.failed(player)
+	end
 end
 
 Players.PlayerRemoving:Connect(clear)
@@ -347512,6 +347919,15 @@ local function send(group: {Player}, failed: Failure, configure: (TeleportOption
 		local ok, message = pcall(function()
 			local options = Instance.new("TeleportOptions")
 			configure(options, ticket, users)
+			local pack=Transport.pack
+			if pack then
+				-- A metrics failure or oversized payload must not abort the transfer.
+				pcall(function()
+					local data:any=options:GetTeleportData()
+					data.traces=pack(players,data)
+					if #Http:JSONEncode(data)<=3500 then options:SetTeleportData(data) end
+				end)
+			end
 			Teleport:TeleportAsync(game.PlaceId, players, options)
 		end)
 		if not ok then
@@ -347521,11 +347937,11 @@ local function send(group: {Player}, failed: Failure, configure: (TeleportOption
 	end)
 end
 
-function Transport.depart(mode: string, group: {Player}, failed: Failure, users: {number}?, reservationId: string?, trainingSize: number?)
+function Transport.depart(mode: string, group: {Player}, failed: Failure, users: {number}?, reservationId: string?, trainingSize: number?, expires: number?)
 	send(group, failed, function(options, ticket, localUsers)
 		-- Keep the private routing ID out of client-visible teleport data.
 		options.ReservedServerId = reservationId or Http:GenerateGUID(false)
-		options:SetTeleportData({ticket = ticket, mode = mode, users = users or localUsers, training = trainingSize})
+		options:SetTeleportData({ticket = ticket, mode = mode, users = users or localUsers, training = trainingSize, expires = expires})
 	end)
 end
 
@@ -347575,11 +347991,21 @@ local CrossServer = require(script.Parent.CrossServerQueue)
 local Queue = require(Shared.Game.VillageQueue)
 local Party = require(script.Parent.VillageParty)
 
-local Village = {}
+local Village = {observe = function(_p:Player, _key:string, _value:any?) end}
 local blocked: {[Player]: string} = {}
 local searching: {[Player]: string} = {}
-local checkingRejoin: {[Player]: boolean} = {}
+type Probe = {deadline: number, nextAt: number, graceEnds: number, interval: number, busy: boolean,
+	request: number, timeout: number, manualAfter: number, nonce: string?}
+type Journey = {kind: "Village" | "Party" | "Match", intent: any?, target: string?, users: {number}?,
+	training: number?, expires: number?}
+type Retry = {journey: Journey, party: string, token: number}
+local probes: {[Player]: Probe} = {}
+local retries: {[Player]: Retry} = {}
+local continuing: {[Player]: {users: {number}, deadline: number}} = {}
+local declined: {[Player]: string} = {}
+local retryId = 0
 local privateHub = false
+local arrivalClosed = false
 local function matchServer(): boolean
 	return not privateHub and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
 end
@@ -347646,7 +348072,7 @@ local function entrance(player: Player): SpawnLocation
 		spawn.Parent = bounds
 	end
 	assigned[player] = spawn
-	return spawn
+	return assert(spawn)
 end
 
 local function freeEntrance(player: Player)
@@ -347670,7 +348096,8 @@ end
 local function clear(player: Player)
 	vacate(player)
 	searching[player] = nil
-	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueSide","QueueStatus"} do
+	retries[player],continuing[player] = nil,nil
+	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueSide","QueueStatus","QueueRetry"} do
 		set(player,key,nil)
 	end
 end
@@ -347704,10 +348131,20 @@ local function describe(p: Player, mode: string, size: number, training: boolean
 	set(p,"QueueSince",workspace:GetServerTimeNow())
 end
 
-local function failed(player: Player)
-	if player.Parent ~= Players or not player:GetAttribute("InVillage") then return end
-	set(player,"QueueStatus","Retry")
-	set(player,"QueueMessage","Не удалось перейти на сервер")
+-- The failed member can retry independently of members already in transit.
+-- The client supplies only a button action and a single-use prompt number.
+local function failure(group: {Player}, journey: Journey): (Player) -> ()
+	local parties: {[Player]: string} = {}
+	for _, p in group do parties[p] = Party.id(p) end
+	return function(player: Player)
+		if player.Parent ~= Players or not player:GetAttribute("InVillage")
+			or player:GetAttribute("QueueStatus") ~= "Departing" then return end
+		retryId += 1
+		retries[player] = {journey=journey, party=parties[player], token=retryId}
+		set(player,"QueueRetry",retryId)
+		set(player,"QueueMessage","Не удалось перейти на сервер")
+		set(player,"QueueStatus","Retry")
+	end
 end
 
 -- A results timeout or a cancelled arrival can release several players in the
@@ -347723,13 +348160,30 @@ local function rememberSide(intent: any, p: Player, side: any)
 	end
 end
 
+local function sendHome(group: {Player}, intent: any?)
+	if intent and intent.action == "Search" and not intent.roster then
+		local id = Party.id(group[1])
+		if id ~= "" then
+			intent.roster = {}
+			for _, member in Players:GetPlayers() do
+				if Party.id(member) == id then table.insert(intent.roster,member.UserId) end
+			end
+		end
+	end
+	Transport.returnToVillage(group,failure(group,{kind="Village",intent=intent}),intent)
+end
+
 local function returnGroup(group: {Player}, intent: any?)
 	for _, p in group do
+		if intent and intent.action == "Search" then
+			describe(p,intent.mode,intent.size,false)
+			set(p,"QueueSide",if intent.sides then intent.sides[tostring(p.UserId)] else nil)
+		end
 		p:SetAttribute("QueueStatus","Departing")
 		freeze(p,true)
 	end
 	local id = if #group == 1 then Party.id(group[1]) else ""
-	if id == "" then Transport.returnToVillage(group,failed,intent); return end
+	if id == "" then sendHome(group,intent); return end
 	local key = id .. "/" .. (if intent then intent.action.."/"..intent.mode.."/"..intent.size else "")
 	local pending = returning[key]
 	if pending then
@@ -347746,34 +348200,105 @@ local function returnGroup(group: {Player}, intent: any?)
 		for _, p in batch.members do
 			if p.Parent == Players and p:GetAttribute("QueueStatus") == "Departing" then table.insert(online,p) end
 		end
-		if #online > 0 then Transport.returnToVillage(online,failed,batch.intent) end
+		if #online > 0 then sendHome(online,batch.intent) end
+	end)
+end
+
+local function hideOffer(p: Player)
+	set(p,"RejoinMode",nil)
+	set(p,"RejoinEnds",nil)
+	if p:GetAttribute("QueueMessage") == "Не удалось вернуться в матч" then set(p,"QueueMessage",nil) end
+end
+
+-- The original server can still be executing PlayerRemoving. Poll only for
+-- one return window. A route always carries the original absolute deadline.
+local function checkOffer(p: Player, probe: Probe, clicked: boolean, now: number)
+	probe.request += 1
+	probe.busy,probe.timeout = true,now+8
+	local request = probe.request
+	if clicked then
+		Village.observe(p,"ReturnAttempt",nil)
+		probe.manualAfter = now+1
+		set(p,"RejoinBusy",true)
+	end
+	task.spawn(function()
+		local route, status = Directory.lookup(p)
+		if probes[p] ~= probe or probe.request ~= request or p.Parent ~= Players or not p:GetAttribute("InVillage") then return end
+		probe.busy = false
+		if status=="Unavailable" then Village.observe(p,"Memory","Route") end
+		local at = workspace:GetServerTimeNow()
+		local previous = probe.nonce
+		if route and route.expires > at then
+			probe.nonce = route.nonce
+			probe.interval = 6
+			probe.deadline = route.expires
+			if p:GetAttribute("QueueMessage")=="Не удалось вернуться в матч" then set(p,"QueueMessage",nil) end
+			set(p,"RejoinMode",route.mode)
+			set(p,"RejoinEnds",route.expires)
+		elseif status ~= "Unavailable" or ((p:GetAttribute("RejoinEnds") :: number?) or 0) <= at then
+			probe.nonce = nil
+			hideOffer(p)
+		end
+		probe.nextAt = if probe.deadline-at > 1 then math.min(at+probe.interval,probe.deadline-1) else probe.deadline
+		probe.interval = math.min(6,probe.interval*2)
+		if not clicked then return end
+		if not route or route.expires <= at or previous ~= route.nonce or p:GetAttribute("QueueStatus") then
+			set(p,"RejoinBusy",nil)
+			Village.observe(p,"ReturnOutcome",status or "Missing")
+			if status == "Unavailable" then set(p,"QueueMessage","Не удалось вернуться в матч") end
+			return
+		end
+		freeze(p,true)
+		Transport.rejoin(p,route,function(player)
+			Village.observe(player,"ReturnOutcome","Teleport")
+			if not player:GetAttribute("InVillage") then return end
+			set(player,"RejoinBusy",nil)
+			set(player,"QueueMessage","Не удалось вернуться в матч")
+			freeze(player,false)
+		end)
 	end)
 end
 
 local function offer(p: Player)
 	if Run:IsStudio() then return end
-	checkingRejoin[p] = true
-	task.spawn(function()
-		local route = Directory.lookup(p)
-		if not route then
-			-- Joining a village can race the old server's PlayerRemoving write.
-			task.wait(2)
-			if p.Parent == Players and p:GetAttribute("InVillage") then route = Directory.lookup(p) end
+	local now = workspace:GetServerTimeNow()
+	local probe: Probe = {deadline=now+Directory.window,nextAt=now,graceEnds=now+3,interval=1,busy=false,request=0,timeout=0,manualAfter=0}
+	probes[p] = probe
+	checkOffer(p,probe,false,now)
+end
+
+local function pollOffers(now: number)
+	for p, probe in probes do
+		if probe.busy and now >= probe.timeout then
+			probe.request += 1
+			probe.busy,probe.nextAt = false,now+1
+			set(p,"RejoinBusy",nil)
 		end
-		checkingRejoin[p] = nil
-		if route and p.Parent == Players and p:GetAttribute("InVillage") then
-			set(p,"RejoinMode",route.mode)
-			set(p,"RejoinEnds",route.expires)
+		if now >= probe.deadline then
+			if probe.busy then set(p,"RejoinBusy",nil) end
+			probes[p] = nil
+			hideOffer(p)
+		elseif not probe.busy and now >= probe.nextAt and not p:GetAttribute("RejoinBusy")
+			and (not p:GetAttribute("QueueStatus") or p:GetAttribute("QueueStatus")=="Searching") then
+			checkOffer(p,probe,false,now)
 		end
-	end)
+	end
 end
 
 local function applyIntent(p: Player, intent: any)
 	if typeof(intent) ~= "table" then return end
+	if intent.action == "Party" and typeof(intent.choices) == "table" then
+		intent = intent.choices[tostring(p.UserId)]
+		if typeof(intent) ~= "table" then return end
+	end
 	if intent.action == "ChangeMode" then
 		set(p,"SuggestedMode",if intent.mode == "Arena" then "SingleLane" else "Arena")
 	elseif intent.action == "Search" and typeof(intent.mode) == "string" and typeof(intent.size) == "number"
 		and Sizes.valid(intent.mode,intent.size) then
+		if typeof(intent.roster) == "table" and #intent.roster > 1 then
+			if Party.id(p) == "" or not table.find(intent.roster,p.UserId) then return end
+			continuing[p] = {users=intent.roster, deadline=workspace:GetServerTimeNow()+45}
+		end
 		set(p,"SearchAfterLoad",intent.mode)
 		set(p,"SearchSize",intent.size)
 		local side = if typeof(intent.sides) == "table" then intent.sides[tostring(p.UserId)] else nil
@@ -347796,16 +348321,17 @@ end
 
 function Village.enter(player: Player)
 	player.RespawnLocation = entrance(player)
-	if player:GetAttribute("QueueStatus") ~= "Departing" then clear(player) end
+	-- A results reset may run while the first player is still retrying.
+	if player:GetAttribute("QueueStatus") ~= "Departing" and not retries[player] then clear(player) end
 	player:SetAttribute("InVillage",true)
 	if player:GetAttribute("ArrivalUsed") then return end
 	local join = player:GetJoinData()
 	local internal = join.SourceGameId == game.GameId and join.SourcePlaceId == game.PlaceId
 		and typeof(join.TeleportData) == "table"
-	if internal and (join.TeleportData :: any).partyVillage == true and not gathering
+	if internal and (join.TeleportData :: any).partyVillage == true and not gathering and not arrivalClosed
 		and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then privateHub = true end
 	local mode, count, training, ticket, users = Transport.arrival(player)
-	if mode and count and ticket and users and not privateHub then
+	if mode and count and ticket and users and not privateHub and not arrivalClosed then
 		player:SetAttribute("ArrivalUsed",true)
 		local group = gathering
 		if not group then
@@ -347855,8 +348381,9 @@ end
 
 function Village.lock(player: Player)
 	freeEntrance(player)
+	probes[player],declined[player] = nil,nil
 	player:SetAttribute("InVillage", nil)
-	for _, key in {"RejoinMode","RejoinEnds","SuggestedMode","SearchAfterLoad","SearchSize","SearchSide"} do set(player,key,nil) end
+	for _, key in {"RejoinMode","RejoinEnds","RejoinBusy","SuggestedMode","SearchAfterLoad","SearchSize","SearchSide"} do set(player,key,nil) end
 	clear(player)
 	freeze(player,true)
 end
@@ -347870,18 +348397,22 @@ local function readyRoot(player: Player): BasePart?
 	return root
 end
 
-local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?)
+local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?, deadline: number?)
 	if Run:IsStudio() then
+		for _,p in group do Village.observe(p,"Matched",nil) end
 		launch(mode,group,training,users)
 		return
 	end
 	for _, player in group do
+		Village.observe(player,"Matched",nil)
 		searching[player] = nil
 		set(player,"QueueCount",player:GetAttribute("QueueSize"))
 		set(player,"QueueStatus","Departing")
 		freeze(player,true)
 	end
-	Transport.depart(mode,group,failed,users,reservation,training)
+	local expires = deadline or workspace:GetServerTimeNow()+35
+	local retry: Journey = {kind="Match",target=reservation,users=users,training=training,expires=expires}
+	Transport.depart(mode,group,failure(group,retry),users,reservation,training,expires)
 end
 
 function Village.returnToHub()
@@ -347893,6 +348424,7 @@ local function cancel(player: Player)
 	queue:leave(player)
 	for other, key in searching do
 		if other == player or (id ~= "" and key == id) then
+			Village.observe(other,"Cancel",nil)
 			queue:leave(other)
 			if other.Parent == Players then Village.release(other) else searching[other] = nil end
 		end
@@ -347905,8 +348437,51 @@ local function validGroup(members: {Player}): boolean
 	for _, member in members do
 		if searching[member] ~= id or member:GetAttribute("QueueStatus") ~= "Searching"
 			or not member:GetAttribute("InVillage") then return false end
+		local expected = continuing[member]
+		if expected then
+			if #expected.users ~= #members then return false end
+			for _, p in members do if not table.find(expected.users,p.UserId) then return false end end
+		end
 	end
 	return Party.valid(id,members)
+end
+
+local function resolveFailure(player: Player, action: unknown, token: unknown)
+	local retry = retries[player]
+	if not retry or token ~= retry.token or (action ~= "Retry" and action ~= "Cancel") then return end
+	retries[player] = nil
+	set(player,"QueueRetry",nil)
+	set(player,"QueueMessage",nil)
+	local journey = retry.journey
+	local same = Party.id(player) == retry.party
+	if action == "Cancel" or not same then
+		if matchServer() then
+			clear(player)
+			returnGroup({player})
+		else
+			if journey.kind == "Party" then declined[player] = Party.id(player) end
+			Village.release(player)
+		end
+	elseif journey.kind == "Village" then
+		returnGroup({player},journey.intent)
+	elseif journey.kind == "Party" then
+		-- The former target may have filled or expired. Re-elect and let the
+		-- regular co-location path move this member, keeping their consent.
+		Party.invalidate(retry.party)
+		Village.release(player)
+		applyIntent(player,journey.intent)
+	else
+		local mode = player:GetAttribute("QueueMode") :: string
+		if journey.training or (journey.expires or 0) > workspace:GetServerTimeNow() then
+			dispatch(mode,{player},journey.users,journey.target,journey.training,if journey.training then nil else journey.expires)
+		else
+			-- An expired reservation must never open another copy of that match.
+			local intent = {action="Search",mode=mode,size=player:GetAttribute("QueueSize")}
+			rememberSide(intent,player,player:GetAttribute("QueueSide"))
+			Village.release(player)
+			applyIntent(player,intent)
+		end
+	end
 end
 
 function Village.attach(folder: Folder, startGroup: StartGroup)
@@ -347920,52 +348495,41 @@ function Village.attach(folder: Folder, startGroup: StartGroup)
 	end,validGroup)
 	Players.PlayerRemoving:Connect(function(player)
 		freeEntrance(player)
-		checkingRejoin[player] = nil
+		probes[player],retries[player],declined[player],continuing[player] = nil,nil,nil,nil
 		vacate(player)
 		cancel(player)
 	end)
 	local rejoin = Instance.new("RemoteEvent")
 	rejoin.Name = "Rejoin"
 	rejoin.OnServerEvent:Connect(function(p: Player)
-		if not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") or p:GetAttribute("RejoinBusy")
-			or ((p:GetAttribute("RejoinEnds") :: number?) or 0) <= workspace:GetServerTimeNow() then return end
-		set(p,"RejoinBusy",true)
-		local route = Directory.lookup(p)
-		if p.Parent ~= Players then return end
-		if not route or not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") then
-			set(p,"RejoinBusy",nil)
-			set(p,"RejoinEnds",nil)
-			return
-		end
-		freeze(p,true)
-		Transport.rejoin(p,route,function(player)
-			set(player,"RejoinBusy",nil)
-			set(player,"QueueMessage","Не удалось вернуться в матч")
-			freeze(player,false)
-		end)
+		local probe = probes[p]
+		local now = workspace:GetServerTimeNow()
+		if not probe or probe.busy or now < probe.manualAfter or not p:GetAttribute("InVillage")
+			or p:GetAttribute("QueueStatus") or p:GetAttribute("RejoinBusy")
+			or ((p:GetAttribute("RejoinEnds") :: number?) or 0) <= now then return end
+		checkOffer(p,probe,true,now)
 	end)
 	rejoin.Parent = lobby
 	local leave = Instance.new("RemoteEvent")
 	leave.Name = "Leave"
-	leave.OnServerEvent:Connect(function(player: Player)
+	leave.OnServerEvent:Connect(function(player: Player, action: unknown, token: unknown)
 		if not player:GetAttribute("InVillage") then return end
 		local status = player:GetAttribute("QueueStatus")
 		if not Queue.canLeave(status) then return end
-		if status == "Searching" then
-			cancel(player)
-		elseif matchServer() then
-			returnGroup({player})
-		else
-			Village.release(player)
-		end
+		if status == "Retry" then resolveFailure(player,action,token)
+		elseif status == "Searching" and action == nil then cancel(player) end
 	end)
 	leave.Parent = lobby
 end
 
 function Village.stop()
 	gathering = nil
+	if matchServer() then arrivalClosed = true end
 	table.clear(blocked)
 	table.clear(searching)
+	table.clear(probes)
+	table.clear(continuing)
+	table.clear(declined)
 	Party.clear()
 	queue:clear()
 end
@@ -347978,7 +348542,9 @@ local function updateParty(group: Party.Group, now: number)
 	local conflict = false
 	for _, p in members do
 		local status = p:GetAttribute("QueueStatus")
-		if checkingRejoin[p] or p:GetAttribute("RejoinBusy") or ((p:GetAttribute("RejoinEnds") :: number?) or 0) > now
+		local probe = probes[p]
+		if (probe and (probe.busy or now < probe.graceEnds)) or declined[p] == Party.id(p)
+			or p:GetAttribute("RejoinBusy") or ((p:GetAttribute("RejoinEnds") :: number?) or 0) > now
 			or (status and status ~= "Searching") then canMove = false end
 		if not searching[p] then continue end
 		if not first then first = p
@@ -347991,16 +348557,28 @@ local function updateParty(group: Party.Group, now: number)
 	-- the offer is used or expires. Keep a common search choice across the hop.
 	local target = group.target
 	if target and canMove and target ~= game.JobId and target ~= game.PrivateServerId then
-		local intent = if first and not conflict and ready == #members
-			then {action="Search",mode=first:GetAttribute("QueueMode"),size=first:GetAttribute("QueueSize")} else nil
+		-- A member who hasn't chosen a circle must never be enrolled by a
+		-- teammate. Preserve the individual choices across a split arrival.
+		local choices: {[string]: any} = {}
 		for _, p in members do
-			rememberSide(intent,p,p:GetAttribute("QueueSide"))
+			local mode = if searching[p] then p:GetAttribute("QueueMode") else p:GetAttribute("SearchAfterLoad")
+			if mode then
+				local size = if searching[p] then p:GetAttribute("QueueSize") else p:GetAttribute("SearchSize")
+				local expected = continuing[p]
+				local choice = {action="Search",mode=mode,size=size,roster=if expected then expected.users else group.roster}
+				rememberSide(choice,p,p:GetAttribute("QueueSide") or p:GetAttribute("SearchSide"))
+				choices[tostring(p.UserId)] = choice
+				set(p,"SearchAfterLoad",nil)
+				set(p,"SearchSide",nil)
+				set(p,"SearchSize",nil)
+			end
 			queue:leave(p)
 			clear(p)
 			set(p,"QueueStatus","Departing")
 			freeze(p,true)
 		end
-		Transport.toVillageInstance(members,target,failed,group.reserved,intent)
+		local intent = if next(choices) then {action="Party",choices=choices} else nil
+		Transport.toVillageInstance(members,target,failure(members,{kind="Party",intent=intent}),group.reserved,intent)
 		return
 	end
 
@@ -348017,6 +348595,8 @@ local function updateParty(group: Party.Group, now: number)
 			hint = string.format("Пати %d/%d  ·  %s",ready,#members,mode)
 		elseif not queue:joinGroup(members,first:GetAttribute("QueueMode") :: string,size) then
 			hint = "Проверяем состав пати…"
+		else
+			for _, p in members do continuing[p] = nil end
 		end
 	end
 	for _, p in members do
@@ -348035,11 +348615,13 @@ end
 -- Claim before any yielding operation. A second avatar on this footprint
 -- remains mobile and must leave it before it can trigger another attempt.
 local function claim(p: Player, root: BasePart, id: string, pad: Config.Pad)
+	declined[p] = nil
 	lobby:SetAttribute(id,p.UserId)
 	set(p,"QueuePad",id)
 	set(p,"QueueSide",pad.Side)
 	set(p,"QueueMessage",nil)
 	describe(p,pad.Mode,pad.Size,pad.Training)
+	Village.observe(p,"Queue",{mode=pad.Mode,size=pad.Size,side=pad.Side,bots=pad.Training})
 	freeze(p,true)
 	seatAvatar(root,pad)
 	if pad.Training then
@@ -348065,12 +348647,14 @@ local function resume(p: Player, root: BasePart, mode: string)
 	end
 	-- A transfer can land in an already occupied village. Never silently
 	-- put the returning player on the opposite team or share a footprint.
+	continuing[p] = nil
 	set(p,"QueueMessage","Место занято · выбери свободный круг")
 end
 
 function Village.update(now: number)
 	if now < nextSample then return end
 	nextSample = now + Config.PollInterval
+	pollOffers(now)
 	local players = Players:GetPlayers()
 	set(lobby,"Visitors",#players)
 	local ticket = gathering
@@ -348085,8 +348669,11 @@ function Village.update(now: number)
 			launch(ticket.mode,ready,ticket.training,ticket.users)
 		elseif now >= ticket.deadline then
 			gathering = nil
+			arrivalClosed = true
 			-- Only participants who finished loading may continue searching.
 			for _, p in players do
+				if p:GetAttribute("QueueStatus") ~= "Gathering" then continue end
+				Village.observe(p,"Aborted","ArrivalTimeout")
 				local intent = if table.find(ready,p) and not ticket.training then
 					{action="Search",mode=ticket.mode,size=ticket.count} else nil
 				rememberSide(intent,p,p:GetAttribute("QueueSide"))
@@ -348121,7 +348708,8 @@ function Village.update(now: number)
 		end
 	end
 	for player, id in searching do
-		if Party.id(player) ~= id then cancel(player) end
+		local expected = continuing[player]
+		if Party.id(player) ~= id or (expected and now >= expected.deadline) then cancel(player) end
 	end
 	for _, p in players do
 		if searching[p] == "" then
@@ -348155,13 +348743,14 @@ local Matchmaking = require(Shared.Game.Matchmaking)
 
 type Pool = {
 	mode: string, size: number, key: string, nextPoll: number, busy: boolean, errors: number,
+	generation: number, timeout: number,
 	cancelled: {[string]: number}, state: Matchmaking.State?,
 }
 type Search = {members: {Player}, request: Matchmaking.Request, pool: Pool, order: number, count: number, status: string?}
 type MatchCallback = (string, {Player}, {number}, string) -> ()
 type UpdateCallback = (Player, number, string?) -> ()
 type Validator = ({Player}) -> boolean
-local Queue = {}
+local Queue = {observe=function(_p:Player, _key:string, _value:any?) end}
 
 local function guid(): string
 	return Http:GenerateGUID(false)
@@ -348240,7 +348829,8 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 		end
 		for _, member in members do self:leave(member) end
 		if not pools[key] then
-			pools[key] = {key = key, mode = mode, size = size, cancelled = {}, busy = false, nextPoll = 0, errors = 0}
+			pools[key] = {key = key, mode = mode, size = size, cancelled = {}, busy = false, nextPoll = 0,
+				errors = 0, generation = 0, timeout = 0}
 		end
 		local pool = pools[key]
 		if pool.nextPoll == math.huge then pool.nextPoll = 0 end
@@ -348316,7 +348906,10 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 			return
 		end
 		pool.busy = true
-		local function update(previous: Matchmaking.State?): Matchmaking.State
+		pool.timeout = now + 15
+		local generation = pool.generation
+		local function update(previous: Matchmaking.State?): Matchmaking.State?
+			if pool.generation ~= generation then return nil end
 			-- UpdateAsync may retry after a leave. Never renew the old token.
 			local active: {Matchmaking.Request} = {}
 			for token, search in owned do
@@ -348339,12 +348932,18 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 			local map = Memory:GetHashMap("VillageMatchV3/" .. game.PlaceId)
 			return map:UpdateAsync(pool.key, update, 60)
 		end)
+		if pool.generation ~= generation then return end
 		pool.busy = false
 		if not ok or not result then
 			pool.errors = math.min(pool.errors + 1, 4)
 			pool.nextPoll = workspace:GetServerTimeNow() + 2 ^ pool.errors + math.random()
 			if pool.errors == 1 then warn("[Matchmaking] " .. pool.key .. ": " .. tostring(result)) end
-			for _, search in owned do notify(search, search.count, "Нет связи с очередью. Повторяем поиск") end
+			for _, search in owned do
+				if pool.errors==1 then
+					for _,p in search.members do Queue.observe(p,"Memory","Queue") end
+				end
+				notify(search, search.count, "Нет связи с очередью. Повторяем поиск")
+			end
 			return
 		end
 		pool.errors = 0
@@ -348355,6 +348954,12 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 
 	function coordinator:step(now: number)
 		for _, pool in pools do
+			-- A suspended service call must not own the pool indefinitely.
+			-- Renew the same tokens and ignore both late transforms and replies.
+			if pool.busy and now >= pool.timeout then
+				pool.generation += 1
+				pool.busy = false
+			end
 			if not pool.busy and now >= pool.nextPoll then
 				if studio then poll(pool, now) else task.spawn(poll, pool, now) end
 			end
@@ -348490,7 +349095,7 @@ function Bots.character(id: number): Model?
 	return if b then b.model else nil
 end
 
-function Bots.results()
+function Bots.results(): {{id:number,name:string,hero:string,teamId:string,profile:any,gold:number}}
 	local rows = {}
 	for id, b in roster do
 		table.insert(rows, {id=id, name=b.model.Name, hero=b.spec.hero, teamId=b.team, profile=b.profile, gold=b.gold})
@@ -348996,7 +349601,7 @@ local Memory = game:GetService("MemoryStoreService")
 local Run = game:GetService("RunService")
 local Players = game:GetService("Players")
 local Config = require(game.ReplicatedStorage.Shared.Config.RoundConfig)
-local Directory = {}
+local Directory = {window=Config.ReconnectSeconds}
 local studio = Run:IsStudio()
 local routes = if studio then nil else Memory:GetHashMap("RoundReturn/v1/"..game.PlaceId)
 local match = Http:GenerateGUID(false)
@@ -349012,21 +349617,27 @@ local function update(ticket: Ticket, remove: boolean)
 	local map = routes
 	if not map or ticket.server == "" then return end
 	task.spawn(function()
-		for retry = 1, 3 do
+		local delay = 1
+		for retry = 1, 11 do
+			local left = ticket.expires - workspace:GetServerTimeNow()
+			if left <= 0 or (not remove and seats[ticket.user] ~= ticket) then return end
 			local ok = pcall(function()
 				map:UpdateAsync(tostring(ticket.user), function(old: any): any
 					if remove then
 						if not old or old.nonce ~= ticket.nonce then return nil end
 						return {expires=0}
 					end
-					if seats[ticket.user] ~= ticket or (old and old.expires >= ticket.expires) then return nil end
+					if seats[ticket.user] ~= ticket or ticket.expires <= workspace:GetServerTimeNow()
+						or (old and old.expires >= ticket.expires) then return nil end
 					return ticket
-				end, if remove then 1 else Config.ReconnectSeconds)
+				end, if remove then 1 else math.clamp(math.ceil(left),1,Config.ReconnectSeconds))
 			end)
 			if ok then return end
-			task.wait(retry)
+			if retry == 1 then warn("[Rounds] Rejoin directory temporarily unavailable") end
+			if left <= 1 then return end
+			task.wait(math.min(delay,left-1))
+			delay = math.min(8,delay*2)
 		end
-		warn("[Rounds] Rejoin directory temporarily unavailable")
 	end)
 end
 
@@ -349068,12 +349679,18 @@ function Directory.accepts(player: Player, epoch: number, now: number): boolean
 		and typeof(data) == "table" and data.match == match and data.epoch == epoch and data.nonce == seat.nonce
 end
 
-function Directory.lookup(player: Player): Ticket?
+export type LookupStatus = "Found" | "Missing" | "Expired" | "Unavailable"
+function Directory.lookup(player: Player): (Ticket?, LookupStatus)
 	local map = routes
-	if not map or player.Parent ~= Players then return nil end
+	if not map or player.Parent ~= Players then return nil,"Missing" end
 	local ok, value = pcall(function() return map:GetAsync(tostring(player.UserId)) end)
-	if ok and value and value.user == player.UserId and value.expires > workspace:GetServerTimeNow() then return value end
-	return nil
+	if not ok then return nil,"Unavailable" end
+	if typeof(value) ~= "table" or typeof(value.expires) ~= "number" then return nil,"Missing" end
+	if value.expires <= workspace:GetServerTimeNow() then return nil,"Expired" end
+	if value.user ~= player.UserId or typeof(value.server) ~= "string" or value.server == ""
+		or typeof(value.match) ~= "string" or typeof(value.epoch) ~= "number" or typeof(value.nonce) ~= "string"
+		or (value.mode ~= "Arena" and value.mode ~= "SingleLane") then return nil,"Missing" end
+	return value,"Found"
 end
 
 return Directory
@@ -349139,7 +349756,7 @@ local function settle(folder: Folder, rows: Folder, mode: string, reason: string
 	AccountService.finish(folder,mode,reason,entries)
 end
 
-function Results.publish(folder: Folder, winner: string?, reason: string)
+function Results.publish(folder: Folder, winner: string?, reason: string, report: ((Folder)->())?)
 	local rows = Instance.new("Folder")
 	rows.Name = "Results"
 	local members = Teams.Roster().members
@@ -349190,6 +349807,7 @@ function Results.publish(folder: Folder, winner: string?, reason: string)
 	rows:SetAttribute("Winner",winner or "")
 	rows:SetAttribute("Count",#rows:GetChildren())
 	rows.Parent = folder
+	if report then pcall(report,rows) end
 	local mode = Teams.MatchMode()
 	if workspace:GetAttribute("TrainingSize") == nil and Contribution.completed(mode,reason) then
 		local ok, failure = pcall(settle,folder,rows,mode,reason,winner == nil)
@@ -349256,10 +349874,10 @@ local Memory = game:GetService("MemoryStoreService")
 local studio = game:GetService("RunService"):IsStudio()
 
 local Party = {}
-type Destination = {job: string?, reserved: boolean?, full: {[string]: number}?}
+type Destination = {job: string?, reserved: boolean?, full: {[string]: number}?, lease: number?, fresh: boolean?}
 export type Group = {
 	members: {Player}, ready: boolean, message: string?, target: string?, reserved: boolean?,
-	busy: boolean, searching: boolean, nextPoll: number, validUntil: number,
+	busy: boolean, searching: boolean, nextPoll: number, validUntil: number, roster: {number}?, timeout: number?,
 }
 local groups: {[string]: Group} = {}
 
@@ -349273,30 +349891,36 @@ local function sameMembers(a: {Player}, b: {Player}): boolean
 	return true
 end
 
--- Elect an actual participating public server with space, regardless of which
--- subset joined first. If every room reported full, allocate ONE fresh village.
--- TTL covers staggered transfers without a permanent party -> instance binding.
+-- Only a server running an unlocked village can nominate itself. A private
+-- presence alone can equally be an active fight or a VIP, never nominate it.
+-- A follower updating this key must not extend the chosen host's lease.
 local function destination(id: string, group: Group, jobs: {[string]: boolean}, count: number): Destination?
-	local rooms = Memory:GetHashMap("VillagePartyV1/"..game.PlaceId)
+	local rooms = Memory:GetHashMap("VillagePartyV2/"..game.PlaceId)
 	local reserved = Http:GenerateGUID(false)
+	local private = game.PrivateServerId ~= ""
+	local here = if private then game.PrivateServerId else game.JobId
 	return rooms:UpdateAsync(id, function(old: Destination?): Destination?
 		if groups[id] ~= group then return nil end
+		for _, p in group.members do
+			if p.Parent ~= Players or not p:GetAttribute("InVillage") or Party.id(p) ~= id then return nil end
+		end
 		local now = workspace:GetServerTimeNow()
-		if game.PrivateServerId ~= "" then return {job=game.PrivateServerId,reserved=true} end
-		if old and old.reserved then return old end
 		local full: {[string]: number} = {}
 		if old and old.full then
 			for job, untilTime in old.full do
-				if jobs[job] and untilTime > now then full[job] = untilTime end
+				if jobs[job] ~= nil and untilTime > now then full[job] = untilTime end
 			end
 		end
 		local space = Players.MaxPlayers - #Players:GetPlayers() + #group.members
-		full[game.JobId] = if space < count then now + 12 else nil
+		full[here] = if space < count then now + 12 else nil
 		local chosen = old and old.job
-		if chosen and jobs[chosen] and not full[chosen] then return {job=chosen, full=full} end
-		if not full[game.JobId] then return {job=game.JobId, full=full} end
-		for job in jobs do if not full[job] then return {full=full} end end
-		return {job=reserved,reserved=true}
+		if old and chosen and chosen ~= here and not full[chosen] and (old.lease or 0) > now
+			and (old.fresh or jobs[chosen] ~= nil) then
+			return {job=chosen,reserved=old.reserved,lease=old.lease,full=full,fresh=old.fresh}
+		end
+		if not full[here] then return {job=here,reserved=private,full=full,lease=now+12} end
+		for job, public in jobs do if public and not full[job] then return {full=full} end end
+		return {job=reserved,reserved=true,fresh=true,lease=now+45}
 	end, 45)
 end
 
@@ -349312,23 +349936,30 @@ local function inspect(id: string, group: Group): (boolean, string?, Destination
 		seen[entry.UserId] = true
 		count += 1
 		if entry.JobId == game.JobId then here += 1 end
-		if not entry.PrivateServerId or entry.PrivateServerId == "" then jobs[entry.JobId] = true end
+		if not entry.PrivateServerId or entry.PrivateServerId == "" then
+			jobs[entry.JobId] = true
+		else
+			jobs[entry.PrivateServerId] = false
+		end
 	end
 	if groups[id] ~= group or here ~= #group.members then return false,pending,nil end
 	for _, p in group.members do
 		if not seen[p.UserId] or p.Parent ~= Players or Party.id(p) ~= id then return false,pending,nil end
 	end
+	local roster: {number} = {}
+	for user in seen do table.insert(roster,user) end
+	group.roster = roster
 	if here == count then return true,nil,nil end
 	if count > Players.MaxPlayers then return false,"Пати больше вместимости деревни",nil end
 	-- Never follow a player into a reserved fight or move visitors out of a VIP server.
 	if game.PrivateServerOwnerId ~= 0 then return false,"Пати в другой деревне",nil end
-	if game.PrivateServerId == "" and not next(jobs) then return false,pending,nil end
 	local route = destination(id,group,jobs,count)
 	return false,pending,route
 end
 
 local function refresh(id: string, group: Group)
 	group.busy = true
+	group.timeout = workspace:GetServerTimeNow()+12
 	local searching = group.searching
 	task.spawn(function()
 		local ok, ready, message, route = pcall(inspect,id,group)
@@ -349340,7 +349971,7 @@ local function refresh(id: string, group: Group)
 		group.target = if ok and route then route.job else nil
 		group.reserved = if ok and route then route.reserved else nil
 		group.message = if ok then message else "Проверяем состав пати…"
-		group.validUntil = now + 12
+		group.validUntil = math.min(now + 12,if ok and route and route.lease then route.lease else math.huge)
 		group.nextPoll = now + (if not group.ready then 3 elseif searching then 5 else 10)
 	end)
 end
@@ -349360,7 +349991,7 @@ function Party.update(players: {Player}, now: number): {[string]: Group}
 			if p:GetAttribute("QueueStatus") == "Searching" then searching = true end
 		end
 		local group: Group = groups[id]
-		if not group or not sameMembers(group.members,members) then
+		if not group or not sameMembers(group.members,members) or (group.busy and now >= (group.timeout or math.huge)) then
 			group = {members=members, ready=studio, searching=searching, nextPoll=0, validUntil=math.huge, busy=false} :: Group
 			groups[id] = group
 		end
@@ -349375,6 +350006,11 @@ function Party.update(players: {Player}, now: number): {[string]: Group}
 		if not group.busy and now >= group.nextPoll then refresh(id,group) end
 	end
 	return groups
+end
+
+function Party.invalidate(id: string)
+	local group = groups[id]
+	if group then groups[id] = nil end
 end
 
 -- Synchronous, also used from inside MemoryStore.UpdateAsync and on delivery.
@@ -349402,41 +350038,79 @@ return Party
 <Properties>
 <string name="Name">AccountService</string>
 <ProtectedString name="Source"><![CDATA[--!strict
--- One serial worker per user. Only deltas from server-owned state are replayed
--- after a conflict, never the village's cached profile or a client snapshot.
+-- One worker per account. A request in flight always retains its immutable
+-- delta. Later edits cannot acknowledge or replace a waiting result.
 local Players=game:GetService("Players")
 local Storage=game:GetService("ReplicatedStorage")
-local DataStores=game:GetService("DataStoreService")
 local Studio=game:GetService("RunService"):IsStudio()
 local Profile=require(Storage.Shared.Game.AccountProfile)
 local Progress=require(Storage.Shared.Game.AccountProgress)
 local Preferences=require(Storage.Shared.Game.AccountPreferences)
 local Completion=require(script.Parent.RoundContribution)
+local Store=require(script.Parent.AccountStore)
 local Service={}
 export type Entry=Profile.Entry
+type Observer=(Player,string,any)->()
 type Session={
 	id:number, player:Player?, profile:Profile.Data?, pending:Profile.Batch,
-	busy:boolean, read:boolean, due:number, failed:boolean, loaded:number,
-	lastRead:number, lastEquip:number, tokens:number, tokenTime:number,
+	sending:Profile.Batch?, journaled:boolean, refreshRelayAt:number, hasRelay:boolean,
+	busy:boolean, read:boolean, due:number, failed:boolean, loaded:number, retrying:boolean,
+	lastRead:number, lastEquip:number, lastEdit:number, tokens:number, tokenTime:number,
 	match:string?, epoch:number?, ineligible:boolean, preferences:any,
+	refresh:thread?, notified:boolean, nextSave:number, urgent:boolean,
 }
 
 local sessions:{[number]:Session}={}
 local remote=Instance.new("RemoteEvent")
 local closing=false
-local store:DataStore?=nil
-local studioData:{[number]:Profile.Data}={}
+local deadline=math.huge
+local observer:Observer?=nil
+local failures:{[string]:number}={}
 local function batch():Profile.Batch return {matches={},changes={}} end
 
 local function session(id:number):Session
 	if not sessions[id] then
 		sessions[id]={
-			id=id,player=nil,profile=nil,pending=batch(),busy=false,read=false,due=math.huge,
-			failed=false,loaded=-math.huge,lastRead=-math.huge,lastEquip=-math.huge,
-			tokens=30,tokenTime=os.clock(),match=nil,epoch=nil,ineligible=false,preferences=nil,
+			id=id,player=nil,profile=nil,pending=batch(),sending=nil,journaled=false,refreshRelayAt=0,hasRelay=false,
+			busy=false,read=false,due=math.huge,failed=false,loaded=-math.huge,retrying=false,
+			lastRead=-math.huge,lastEquip=-math.huge,lastEdit=0,tokens=30,tokenTime=os.clock(),
+			match=nil,epoch=nil,ineligible=false,preferences=nil,refresh=nil,notified=false,nextSave=-math.huge,urgent=false,
 		}
 	end
 	return sessions[id]
+end
+
+local function queued(s:Session):boolean
+	return #s.pending.matches>0 or next(s.pending.changes)~=nil
+end
+
+local function dirty(s:Session):boolean return s.sending~=nil or queued(s) end
+
+local function emit(s:Session,event:string,payload:any)
+	local callback,player=observer,s.player
+	if callback and player and player.Parent==Players then
+		local ok=pcall(callback,player,event,payload)
+		if not ok then warn("[Account] Observer failed") end
+	end
+end
+
+local function failure(s:Session,stage:string,attempt:number)
+	failures[stage]=(failures[stage] or 0)+1
+	if attempt==1 or attempt==3 or attempt==10 or attempt%25==0 then
+		warn(("[Account] %s failed, attempt %d"):format(stage,attempt))
+		emit(s,"Failure",{stage=stage,attempt=attempt})
+	end
+end
+
+-- Server diagnostics only. No per-user information or unbounded event log.
+function Service.metrics()
+	local waiting,durable,workers=0,0,0
+	for _,s in sessions do
+		if dirty(s) then waiting+=1 end
+		if s.journaled and not queued(s) then durable+=1 end
+		if s.busy then workers+=1 end
+	end
+	return {waiting=waiting,durable=durable,workers=workers,failures=table.clone(failures)}
 end
 
 local function publish(s:Session)
@@ -349444,101 +350118,153 @@ local function publish(s:Session)
 	if not player or player.Parent~=Players then return end
 	local p=s.profile
 	if s.failed or not p then
-		remote:FireClient(player,{status=if s.failed then "Unavailable" else "Loading"})
+		remote:FireClient(player,{status=if s.failed then "Unavailable" else "Loading",
+			saving=dirty(s),retrying=s.retrying})
 		return
 	end
 	local view=Profile.snapshot(p,os.time(),s.match,s.epoch)
 	view.preferences=s.preferences
+	view.saving=dirty(s)
+	view.retrying=s.retrying
+	view.purchasing=s.pending.changes.Equip~=nil or (s.sending~=nil and s.sending.changes.Equip~=nil)
 	if s.ineligible then view.result={roundId=s.epoch,eligible=false} end
 	remote:FireClient(player,view)
 end
 
-local function access(id:number, write:Profile.Batch?):Profile.Data
-	-- Studio is always isolated, even when the live game's Studio API access is enabled.
-	if Studio then
-		if write then studioData[id]=Profile.apply(studioData[id],write) end
-		return Profile.migrate(studioData[id])
-	end
-	local db=store or DataStores:GetDataStore("ShinobiProfiles")
-	store=db
-	local key="User_"..id
-	if write then
-		local updated=db:UpdateAsync(key,function(current:any,info:DataStoreKeyInfo?)
-			return Profile.apply(current,write), {id}, if info then info:GetMetadata() else {}
-		end)
-		assert(updated~=nil,"Update was cancelled")
-		return updated :: any
-	end
-	local options=Instance.new("DataStoreGetOptions")
-	options.UseCache=false
-	local raw=db:GetAsync(key,options)
-	return Profile.migrate(raw)
+local function confirm(s:Session,data:Profile.Data)
+	s.profile,s.failed,s.retrying,s.loaded=data,false,false,os.clock()
+	if not queued(s) or not s.preferences then s.preferences=Preferences.migrate(data.preferences) end
+	publish(s)
 end
 
-local function dirty(s:Session):boolean
-	return #s.pending.matches>0 or next(s.pending.changes)~=nil
+local function load(s:Session)
+	local data,fresh=Store.load(s.id)
+	local ok,rescue=pcall(Store.recover,s.id)
+	if not ok then failure(s,"Relay",1);rescue=nil end
+	if not s.notified then
+		s.notified=true
+		local settings=data.preferences.settings
+		emit(s,"Loaded",{new=fresh,games=data.modes.SingleLane.games+data.modes.Arena.games,
+			trained=settings.TutorialSingleLane=="Completed" or settings.TutorialArena=="Completed",
+			preferences=data.preferences})
+	end
+	if data.pending or rescue then
+		s.sending=Profile.merge(data.pending,rescue,s.id)
+		s.journaled=rescue==nil
+		s.hasRelay=rescue~=nil
+		s.refreshRelayAt=0
+		s.due=0
+	end
+	confirm(s,data)
+end
+
+local function flush(s:Session)
+	if queued(s) then
+		s.sending=Profile.merge(s.sending,s.pending,s.id)
+		s.pending,s.due=batch(),math.huge
+		s.journaled,s.refreshRelayAt=false,0
+	end
+	local write=assert(s.sending)
+	if not s.journaled then
+		Store.stage(s.id,write)
+		s.journaled=true
+	end
+	local data,notices=Store.commit(s.id,write)
+	s.sending,s.journaled,s.refreshRelayAt=nil,false,0
+	-- Three edits may burst after an idle period. Sustained cosmetic/settings
+	-- traffic costs two writes per eight seconds, leaving headroom for results.
+	s.nextSave=math.max(s.nextSave,os.clock()-16)+8
+	confirm(s,data)
+	for _,notice in notices do emit(s,notice.event,notice.payload) end
+	if s.hasRelay then
+		s.hasRelay=false
+		if not pcall(Store.clear,s.id,write) then failure(s,"Cleanup",1) end
+	end
+end
+
+local function backup(s:Session,attempt:number)
+	local write=s.sending
+	if Studio or not write or s.journaled or os.clock()<s.refreshRelayAt then return end
+	local ok,delay=pcall(Store.backup,s.id,write)
+	if ok then
+		s.refreshRelayAt,s.hasRelay=os.clock()+delay,true
+	else
+		failure(s,"Relay",attempt)
+	end
 end
 
 local function run(s:Session)
-	while s.read or dirty(s) do
-		if not s.player and not dirty(s) then break end
-		if not s.read and not closing and s.player and s.due>os.clock() then
-			task.wait(math.min(.25,s.due-os.clock()))
-			continue
+	local attempts=0
+	while (s.read and s.player and not closing) or dirty(s) do
+		if os.clock()>=deadline then break end
+		local write=dirty(s)
+		if write and not s.sending and s.player and not closing and #s.pending.matches==0 then
+			local waitFor=math.max(s.due,s.nextSave)-os.clock()
+			if waitFor>0 then task.wait(math.min(.25,waitFor));continue end
 		end
-		local write:Profile.Batch?=nil
+		s.urgent=false
+		if not write then s.read=false end
+		local ok,err=pcall(function():string?
+			if write then flush(s) else load(s) end
+			return nil
+		end)
+		if ok then attempts=0;continue end
+		attempts+=1
+		local stage=if err=="Budget" then "Budget" elseif not write then "Load"
+			elseif s.journaled then "Profile" else "Journal"
+		failure(s,stage,attempts)
 		if dirty(s) then
-			write,s.pending,s.due=s.pending,batch(),math.huge
+			if not s.retrying then s.retrying=true;publish(s) end
+			backup(s,attempts)
+		elseif attempts>=4 or not s.player or closing then
+			s.failed=true
+			publish(s)
+			continue
+		else
+			s.read=true
 		end
-		s.read=false
-		local attempts=0
-		while true do
-			local ok,data=pcall(access,s.id,write)
-			if ok then
-				s.profile,s.failed,s.loaded=data,false,os.clock()
-				-- Preserve edits queued while Roblox was resolving this request.
-				if not dirty(s) or not s.preferences then s.preferences=Preferences.migrate(data.preferences) end
-				publish(s)
-				break
-			end
-			attempts+=1
-			if attempts==3 then
-				s.failed=true
-				publish(s)
-				warn("[Account] Profile request failed, retrying without replacing stored data")
-			end
-			if not write and (attempts>=4 or not s.player or dirty(s)) then break end
-			if write and attempts>=10 then
-				warn("[Account] Could not persist pending changes after retries")
-				break
-			end
-			local untilTime=os.clock()+math.min(20,2^(attempts-1))+math.random()*.3
-			repeat task.wait(if closing then .5 else .25) until closing or os.clock()>=untilTime
-				or (not write and (dirty(s) or not s.player))
+		-- A detached profile with a durable pending batch can safely sleep
+		-- until the next live reader. An unjournaled delta stays in the worker.
+		if not s.player and s.journaled and not queued(s) and attempts>=10 then break end
+		local shutdown=closing
+		local pause=if closing then 1 else math.min(20,2^math.min(attempts-1,5))
+		local untilTime=math.min(deadline,os.clock()+pause+math.random()*.3)
+		while os.clock()<untilTime and not s.urgent and closing==shutdown do
+			task.wait(math.min(.25,untilTime-os.clock()))
 		end
 	end
 	s.busy=false
-	if not s.player then sessions[s.id]=nil end
+	if not s.player and (not dirty(s) or (s.journaled and not queued(s))) then sessions[s.id]=nil end
 end
 
 local function schedule(s:Session)
-	if s.busy then return end
+	if s.busy or os.clock()>=deadline then return end
 	s.busy=true
 	task.defer(run,s)
 end
 
+local function cancelRefresh(s:Session)
+	if s.refresh then task.cancel(s.refresh);s.refresh=nil end
+end
+
 local function join(player:Player)
+	if closing then return end
 	local s=session(player.UserId)
 	if s.player==player then return end
-	s.player=player
-	s.read=true
+	cancelRefresh(s)
+	s.player,s.read,s.notified=player,true,false
+	s.urgent=true
 	schedule(s)
-	-- The destination can load before the departing match's UpdateAsync commits.
-	if not Studio and player:GetJoinData().SourceGameId==game.GameId then
-		task.delay(10,function()
-			if s.player==player and not closing and not s.busy then s.read=true; schedule(s) end
-		end)
+	if Studio then return end
+	-- A new server can read before the old one has even journaled. Keep a
+	-- low-rate reconciliation while connected, including non-teleport rejoins.
+	local function refresh()
+		s.refresh=nil
+		if s.player~=player or closing then return end
+		if not s.busy then s.read=true;schedule(s) end
+		s.refresh=task.delay(120,refresh)
 	end
+	s.refresh=task.delay(10,refresh)
 end
 
 local function request(player:Player, action:any, key:any, hero:any, value:any)
@@ -349555,13 +350281,16 @@ local function request(player:Player, action:any, key:any, hero:any, value:any)
 		return
 	end
 	if not s.profile or s.failed or type(key)~="string" or #key>64 then return end
+	local wasDirty=dirty(s)
+	local stamp=math.max(workspace:GetServerTimeNow(),s.lastEdit+.0001)
 	if action=="Equip" then
 		if player:GetAttribute("InVillage")~=true or now-s.lastEquip<1 then return end
 		s.lastEquip=now
+		if s.pending.changes.Equip or (s.sending and s.sending.changes.Equip) then publish(s);return end
 		local preview=table.clone(s.profile.progress)
 		preview.purchased=table.clone(preview.purchased)
 		if not Progress.equip(preview,key) then publish(s);return end
-		s.pending.changes.Equip={key="Equip",hero="",value=key,at=workspace:GetServerTimeNow()}
+		s.pending.changes.Equip={key="Equip",hero="",value=key,at=stamp}
 		s.due=math.min(s.due,now+.25)
 	elseif action=="Preference" then
 		if type(hero)~="string" or #hero>40 then return end
@@ -349575,10 +350304,19 @@ local function request(player:Player, action:any, key:any, hero:any, value:any)
 			key="Layout"
 			value=Preferences.migrate(s.preferences).loadouts[hero]
 		end
-		s.pending.changes[slot]={key=key,hero=hero,value=value,at=workspace:GetServerTimeNow()}
+		s.pending.changes[slot]={key=key,hero=hero,value=value,at=stamp}
 		s.due=math.min(s.due,now+6)
 	else return end
+	s.lastEdit=stamp
 	schedule(s)
+	if action=="Equip" or not wasDirty then publish(s) end
+end
+
+local function inBatch(write:Profile.Batch?,id:string):boolean
+	if write then
+		for _,r in write.matches do if r.id==id then return true end end
+	end
+	return false
 end
 
 function Service.finish(folder:Folder,mode:string,reason:string,entries:{Entry})
@@ -349592,31 +350330,45 @@ function Service.finish(folder:Folder,mode:string,reason:string,entries:{Entry})
 		local s=sessions[entry.userId]
 		if not s and not entry.eligible then continue end
 		local current=s or session(entry.userId)
-		current.match,current.epoch,current.ineligible=id,round,not entry.eligible
+		if not current.epoch or round>=current.epoch or current.match~=match.."/"..current.epoch then
+			current.match,current.epoch,current.ineligible=id,round,not entry.eligible
+		end
 		if entry.eligible then
-			table.insert(current.pending.matches,{id=id,mode=mode,at=at,entry=entry})
-			current.due=0
+			local data=current.profile
+			if (data and (data.receipts[id] or data.retired[id])) or inBatch(current.pending,id)
+				or inBatch(current.sending,id) then
+				emit(current,"Duplicate",{id=id,mode=mode})
+				publish(current)
+				continue
+			end
+			table.insert(current.pending.matches,{id=id,mode=mode,at=at,entry=table.clone(entry)})
+			current.due,current.urgent=0,true
 			schedule(current)
-		else publish(current) end
+			emit(current,"Queued",{id=id,mode=mode})
+		end
+		publish(current)
 	end
 end
 
-function Service.start()
+function Service.start(onEvent:Observer?)
+	observer=onEvent
 	remote.Name="Account"
 	remote.OnServerEvent:Connect(request)
 	Players.PlayerAdded:Connect(join)
 	Players.PlayerRemoving:Connect(function(player)
 		local s=sessions[player.UserId]
 		if not s or s.player~=player then return end
-		s.player=nil
-		s.due=0
+		cancelRefresh(s)
+		s.player,s.due,s.urgent=nil,0,true
+		s.profile,s.preferences=nil,nil
 		schedule(s)
 	end)
 	for _,player in Players:GetPlayers() do join(player) end
 	remote.Parent=Storage
 	game:BindToClose(function()
 		closing=true
-		local deadline=os.clock()+25
+		deadline=os.clock()+25
+		for _,s in sessions do cancelRefresh(s) end
 		repeat
 			local count=0
 			for _,s in sessions do
@@ -349626,7 +350378,11 @@ function Service.start()
 			if count==0 then return end
 			task.wait(.1)
 		until os.clock()>=deadline
-		warn("[Account] Shutdown deadline reached with unsaved profiles")
+		for _,s in sessions do
+			if dirty(s) then failure(s,"Shutdown",1) end
+		end
+		local stats=Service.metrics()
+		warn(("[Account] Shutdown with %d pending profiles, %d journaled"):format(stats.waiting,stats.durable))
 	end)
 end
 return Service
@@ -350144,6 +350900,1001 @@ function Training.decide(b:any, now:number, elapsed:number, enemy:Model?, d:numb
 end
 
 return Training
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXE29BBC58BBACD0CA62A436EF17D4196F">
+<Properties>
+<string name="Name">AccountStore</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Server-only persistence. Studio never obtains a live DataStore or MemoryStore.
+local Storage=game:GetService("ReplicatedStorage")
+local DataStores=game:GetService("DataStoreService")
+local Studio=game:GetService("RunService"):IsStudio()
+local Profile=require(Storage.Shared.Game.AccountProfile)
+local Store={}
+local db:DataStore?=nil
+local relay:MemoryStoreHashMap?=nil
+local studioData:{[number]:Profile.Data}={}
+local relaySeconds=6*60*60
+local requests=0
+
+local function database():DataStore
+	local current=db or DataStores:GetDataStore("ShinobiProfiles")
+	db=current
+	return current
+end
+
+local function checkBudget(write:boolean)
+	local types=Enum.DataStoreRequestType
+	if DataStores:GetRequestBudgetForRequestType(types.StandardRead)<1
+		or (write and DataStores:GetRequestBudgetForRequestType(types.StandardWrite)<1) then
+		error("Budget",0)
+	end
+end
+
+-- Keep burst traffic well below Roblox's queue length. Calls while busy are
+-- retried by the per-user worker, never busy-polled in a callback.
+local function access(write:boolean,callback:()->any):any
+	if requests>=8 then error("Budget",0) end
+	checkBudget(write)
+	requests+=1
+	local ok,data=pcall(callback)
+	requests-=1
+	if not ok then error(data,0) end
+	return data
+end
+
+local function update(id:number,transform:(any)->Profile.Data):Profile.Data
+	if Studio then
+		local data=transform(studioData[id])
+		studioData[id]=data
+		return data
+	end
+	local result=access(true,function()
+		local updated=database():UpdateAsync("User_"..id,function(current:any,info:DataStoreKeyInfo?)
+			return transform(current),{id},if info then info:GetMetadata() else {}
+		end)
+		return updated
+	end)
+	assert(result~=nil,"Profile transaction cancelled")
+	return result
+end
+
+function Store.load(id:number):(Profile.Data,boolean)
+	local raw:any=nil
+	if Studio then
+		raw=studioData[id]
+	else
+		raw=access(false,function()
+			local options=Instance.new("DataStoreGetOptions")
+			options.UseCache=false
+			return database():GetAsync("User_"..id,options)
+		end)
+	end
+	if raw~=nil then return Profile.migrate(raw),false end
+	-- Only a successful uncached nil read is allowed to take this path. Bind
+	-- the first visit atomically, including accounts with no completed matches.
+	local fresh=false
+	local data=update(id,function(current:any)
+		fresh=current==nil
+		return Profile.migrate(current)
+	end)
+	return data,fresh
+end
+
+function Store.stage(id:number,write:Profile.Batch)
+	update(id,function(current:any)
+		return Profile.stage(current,write,id)
+	end)
+end
+
+function Store.commit(id:number,write:Profile.Batch):(Profile.Data,{Profile.Notice})
+	local notices:{Profile.Notice}={}
+	local data=update(id,function(current:any)
+		-- UpdateAsync can invoke this callback repeatedly after a conflict.
+		-- Only return notices belonging to its final confirmed transform.
+		table.clear(notices)
+		return Profile.commit(current,write,id,notices)
+	end)
+	return data,notices
+end
+
+local function mailbox():MemoryStoreHashMap
+	assert(not Studio)
+	local current=relay or game:GetService("MemoryStoreService"):GetHashMap("ShinobiProfileRelay/v1")
+	relay=current
+	return current
+end
+
+-- Emergency secondary copy only. A relay ACK never completes a save, clears
+-- a local delta or grants a reward. No snapshots or client data are trusted.
+function Store.backup(id:number,write:Profile.Batch):number
+	if Studio then return 0 end
+	mailbox():UpdateAsync("User_"..id,function(old:any)
+		return Profile.merge(old,write,id)
+	end,relaySeconds)
+	return relaySeconds/2
+end
+
+function Store.recover(id:number):Profile.Batch?
+	if Studio then return nil end
+	local raw=mailbox():GetAsync("User_"..id)
+	if raw and (#raw.matches>0 or next(raw.changes)) then
+		return Profile.merge(raw,nil,id)
+	end
+	return nil
+end
+
+function Store.clear(id:number,delivered:Profile.Batch)
+	if Studio then return end
+	-- Compare-and-clear. Never shorten another server's TTL or erase later
+	-- changes. Leftover receipts are safe to replay.
+	local ids:{[string]:boolean}={}
+	for _,r in delivered.matches do ids[r.id]=true end
+	mailbox():UpdateAsync("User_"..id,function(old:any):any
+		if not old then return nil end
+		for _,r in old.matches do if not ids[r.id] then return nil end end
+		for slot,c in old.changes do
+			if not delivered.changes[slot] or delivered.changes[slot].at<c.at then return nil end
+		end
+		return {matches={},changes={}}
+	end,1)
+end
+
+return table.freeze(Store)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXB2D482C87D892652DB9483EABB0D4304">
+<Properties>
+<string name="Name">AnalyticsCore</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- This module has no Roblox dependencies. Session IDs are funnel arguments only.
+local Core = {}
+local paths: {[string]: {string}} = {
+	Onboarding = {"Joined","Loading","Village","Mode","Queued","Formed","Draft","Chosen","Battle","Finished","Results"},
+	Battles = {"First","Second","Third"},
+	TrainingToPvP = {"Training","PvP"},
+	Transfer = {"Start","Arrived"},
+}
+local metrics = {
+	LoadSeconds=true, HeroSeconds=true, Search=true, SearchEnd=true, QueueSeconds=true,
+	TransferError=true, ReturnAttempt=true, ReturnOutcome=true, MatchStart=true, MatchEnd=true,
+	RoundStart=true, RoundEnd=true,
+	MatchSeconds=true, Departure=true, AfterDeath=true, Pick=true, Win=true, SideWin=true,
+	Kills=true, Deaths=true, Assists=true, Damage=true, ResultsViewed=true, Replay=true,
+	Training=true, Lesson=true, FirstPvP=true, Progress=true, Reward=true, Storage=true,
+	Save=true, FightDelay=true, AssetErrors=true, NetworkMs=true, SlowFrames=true,
+}
+local devices: {[string]: boolean} = {PC=true, Phone=true, Tablet=true, Other=true}
+local routes: {[string]: boolean} = {Match=true, Return=true, Party=true, Rejoin=true}
+local formats: {[string]: boolean} = {Village=true, Arena4Bots=true, SingleLane2Bots=true}
+for n=2,10,2 do
+	formats["SingleLane"..n] = true
+	if n<=8 then formats["Arena"..n] = true end
+end
+local function integer(x:any, low:number, high:number):boolean
+	return type(x)=="number" and x>=low and x<=high and x%1==0
+end
+
+function Core.format(mode:any, size:any, bots:boolean): string
+	if (mode=="Arena" or mode=="SingleLane") and integer(size,2,10) then
+		local key = mode..tostring(size)..(if bots then "Bots" else "")
+		if formats[key] then return key end
+	end
+	return "Village"
+end
+
+function Core.device(value:any):string
+	return if type(value)=="string" and devices[value] then value else "Other"
+end
+
+function Core.open(guid:string, now:number, raw:any):any
+	local s:any = {id=guid, origin=now, arrival=now, format="Village", device="Other", battles=0,
+		step=0, seen={}, recent={}, counters={}, nextClient=0, clientTokens=10}
+	-- TeleportData is visible to the client. Never put rewards, identities,
+	-- a reservation or any authoritative gameplay state into this payload.
+	if type(raw)=="table" and type(raw[1])=="string" and #raw[1]==36
+		and string.match(raw[1],"^[%x%-]+$") and integer(raw[2],math.floor(now)-86400,math.ceil(now)+5)
+		and integer(raw[3],0,3) and integer(raw[4],0,#paths.Onboarding)
+		and type(raw[5])=="string" and formats[raw[5]] and type(raw[6])=="string" and routes[raw[6]] then
+		s.id,s.origin,s.battles,s.step,s.format,s.route = raw[1],raw[2],raw[3],raw[4],raw[5],raw[6]
+		s.device=Core.device(raw[7])
+		s.trained,s.pvp,s.action = raw[8]==true,raw[9]==true,raw[10]==true
+		if type(raw[11])=="boolean" then s.new=raw[11] end
+		if raw[6]=="Party" and integer(raw[12],math.floor(now)-86400,math.ceil(now)) then s.search=raw[12] end
+	end
+	return s
+end
+
+function Core.pack(s:any, route:string): {any}
+	assert(routes[route])
+	return {s.id,math.floor(s.origin),s.battles,s.step,s.format,route,s.device,s.trained==true,
+		s.pvp==true,s.action==true,if s.new==nil then "Pending" else s.new,if s.search then math.floor(s.search) else 0}
+end
+
+function Core.once(s:any, key:string):boolean
+	if s.seen[key] then return false end
+	s.seen[key]=true
+	table.insert(s.recent,key)
+	if #s.recent>96 then s.seen[table.remove(s.recent,1) :: string]=nil end
+	return true
+end
+
+-- Preserve first-step ordering even if the account read finishes after the
+-- village has loaded. The client can never ask for a funnel step by number.
+function Core.advance(s:any, index:number, send:(number)->())
+	if index~=s.step+1 or index>#paths.Onboarding then return end
+	s.step=index
+	if s.new then send(index) end
+end
+function Core.identify(s:any, first:boolean, send:(number)->())
+	if s.new~=nil then return end
+	s.new=first
+	if first then for i=1,s.step do send(i) end end
+end
+
+function Core.accept(s:any, now:number):boolean
+	s.clientTokens=math.min(10,s.clientTokens+math.max(0,now-s.nextClient)*2)
+	s.nextClient=now
+	if s.clientTokens<1 then return false end
+	s.clientTokens-=1
+	return true
+end
+
+-- A rolling window, not a minute-boundary reset. Reserve capacity for save
+-- receipts, failures and funnel events. No unbounded queue of player references.
+function Core.limiter()
+	local times:{[number]:number} = {}
+	local first,last=1,0
+	return function(now:number, online:number, priority:boolean):boolean
+		local limit=120+20*math.max(0,online)
+		while first<=last and times[first]<=now-60 do
+			times[first]=nil
+			first+=1
+		end
+		if first>last then first,last=1,0 end
+		if last-first+1>= (if priority then limit else math.floor(limit*.85)) then return false end
+		last+=1
+		times[last]=now
+		return true
+	end
+end
+
+function Core.new(version:number, sink:(any,any)->(), allow:(boolean)->boolean, combat:{[string]:boolean})
+	local out={errors=0, dropped=0, sent=0}
+	local function send(p:any,s:any,event:any,detail:string?,priority:boolean)
+		if not p or not s or not formats[s.format] or not devices[s.device] then return end
+		if detail and (#detail>80 or not string.match(detail,"^[A-Za-z][A-Za-z0-9_%-]*$")) then return end
+		if not allow(priority) then out.dropped+=1; return end
+		event.fields={s.format,s.device.."-v"..version,detail or "All"}
+		local ok=pcall(sink,p,event)
+		if ok then out.sent+=1 else out.errors+=1 end
+	end
+	function out.custom(p:any,s:any,name:string,value:number,detail:string?,priority:boolean?)
+		if not (metrics :: {[string]:boolean})[name] and not combat[name] then return end
+		if type(value)~="number" or not (value>=0 and value<=1e12) then return end
+		send(p,s,{kind="Custom",name=name,value=value},detail,priority==true)
+	end
+	function out.funnel(p:any,s:any,name:string,index:number,id:string?,detail:string?)
+		if not paths[name] or not paths[name][index] then return end
+		if name~="Onboarding" and (not id or #id~=36 or not string.match(id,"^[%x%-]+$")) then return end
+		send(p,s,{kind="Funnel",name=name,step=index,label=paths[name][index],id=id},detail,true)
+	end
+	function out.coins(p:any,s:any,amount:number,balance:number,spent:boolean)
+		if not integer(amount,1,1e12) or not integer(balance,0,1e12) then return end
+		send(p,s,{kind="Economy",name="Tokens",value=amount,balance=balance,spent=spent},nil,true)
+	end
+	return out
+end
+
+Core.paths=table.freeze(paths)
+Core.metrics=table.freeze(metrics)
+return table.freeze(Core)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX964775A20EF1AFB76E64E4F71DBA2B25">
+<Properties>
+<string name="Name">CombatMetrics</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- One live combat epoch. No engine objects, background jobs or network calls.
+-- User IDs address rows internally and are never serialized as metric labels.
+type Emit = (number, string, number, string?) -> ()
+type Codes = {[string]: boolean}
+type Counts = {[string]: number}
+type Buckets = {[string]: Counts}
+type Row = {
+	first: Codes, totals: Counts, batches: Buckets, forms: Codes, opponents: {[number]: boolean},
+	tier: string?, tierDamage: Counts, tierSeconds: Counts, build: string?,
+}
+local rows: {[number]: Row} = {}
+local scene: Counts = {}
+local epoch: number? = nil
+local mode = ""
+local start = 0
+local send: Emit? = nil
+
+local function codes(list: {string}): Codes
+	local result: Codes = {}
+	for _, code in list do result[code] = true end
+	return result
+end
+local spells, items, builds = {} :: Codes, {} :: Codes, {} :: Codes
+local scrolls = {"Fire", "Wind", "Heal", "Lightning", "Defense", "Refresh"}
+local tiers = codes({"Tier1", "Tier2", "Tier3", "Tier4", "Tier5"})
+local forms = codes({
+	"SagePhase", "KcmActive", "KuramaActive", "ChakraCloakActive", "SasukeMode", "SusanooForm", "ItachiForm",
+	"ItachiEye", "NejiEye", "GuyGate", "ZabuzaDemon", "ObitoPhase", "ObitoEye", "KakashiEyeActive",
+	"KakashiMangekyoActive", "MadaraEye", "MadaraForm",
+})
+local levels = codes({"L5", "L10", "L15", "L20", "L25", "L30"})
+local reasons = codes({
+	"Blocked", "Busy", "Cooldown", "Form", "Ground", "Mana", "NoSpace", "OutOfSight", "Range", "Target",
+	"Unavailable", "Unlearned", "Window", "Stunned", "Silenced", "Other",
+})
+-- A few service boundaries still return the Russian source message. Never
+-- send it as a field, even when a new reason hasn't been categorized yet.
+local aliases: {[string]: string} = {
+	["Безмолвие"]="Silenced", ["Контроль"]="Stunned", ["Подготовка"]="Busy", Level="Unlearned",
+	["Глаз восстанавливается"]="Cooldown", ["Способность восстанавливается"]="Cooldown",
+	["Недостаточно чакры"]="Mana", ["Нужна цель"]="Target", ["Недоступная цель"]="Target",
+	["Выберите вражеского героя"]="Target", ["Нет свободной поверхности"]="Ground",
+	["Нет места для призыва"]="NoSpace", ["Недоступно в этой форме"]="Form",
+	["Цель защищена"]="Blocked", ["Цель за препятствием"]="Blocked",
+	["Цель защищена силовым полем"]="Blocked", ["Препятствие закрывает цель"]="Blocked",
+	["Слишком далеко"]="Range", ["Цель вышла из радиуса переноса"]="Range",
+}
+local dimensions: {[string]: Codes} = {
+	Casts=spells, CastFailed=spells, CastRejected=reasons, Transform=forms, Scroll=codes(scrolls),
+	Loot=items, LootSwap=items, LootDrop=items, TierDamage=tiers, TierSeconds=tiers,
+	FirstBuy=items, ItemBuy=items, BuildMatch=builds, LevelTime=levels,
+	LaneRecovery=codes({"Attempt", "Moved", "Despawn"}),
+}
+local names = codes({
+	"FirstAction", "FirstAttack", "FirstCast", "FirstTakedown", "FirstDeath",
+	"DamageTaken", "Protected", "Healing", "CloneDamage", "SummonDamage",
+	"RepeatKills", "ZoneDamage", "ZoneDeaths", "FinalKills", "FinalDeaths",
+	"GoldEarned", "GoldSpent", "LastHits", "CampKills", "BossKills",
+	"GuardsDown", "TowersDown", "FirstTower", "ThroneTime",
+})
+for key in dimensions do names[key] = true end
+local Metrics = {names=table.freeze(names), forms=table.freeze(forms)}
+
+-- Only use the server's shared catalogs. Remote strings never expand these sets.
+function Metrics.configure(abilities: {[string]: any}, catalog: any)
+	for key in abilities do spells[key] = true end
+	for key in catalog.Items do items[key] = true end
+	for hero, list in catalog.Builds do
+		for _, build in list do builds[hero.."_"..build.Id] = true end
+	end
+end
+
+function Metrics.valid(name: string, dimension: string?): boolean
+	local set = dimensions[name]
+	if not set then return names[name] == true and dimension == nil end
+	return dimension ~= nil and #dimension <= 48 and set[dimension] == true
+end
+
+function Metrics.clear()
+	table.clear(rows)
+	table.clear(scene)
+	epoch, send, mode = nil, nil, ""
+end
+
+function Metrics.begin(roundId: number, matchMode: string, startedAt: number, emit: Emit)
+	if epoch == roundId and mode == matchMode and start == startedAt then return end
+	Metrics.clear()
+	if matchMode ~= "SingleLane" and matchMode ~= "Arena" then return end
+	epoch, mode, start, send = roundId, matchMode, startedAt, emit
+end
+
+local function row(id: number): Row
+	if rows[id] then return rows[id] end
+	local fresh: Row = {first={}, totals={}, batches={}, forms={}, opponents={}, tierDamage={}, tierSeconds={}}
+	rows[id] = fresh
+	return fresh
+end
+
+local function output(id: number, name: string, value: number, code: string?)
+	local sink = send
+	if sink and value >= 0 and value < math.huge and Metrics.valid(name, code) then
+		pcall(sink, id, name, value, code)
+	end
+end
+
+local function first(id: number, data: Row, name: string, now: number, code: string?)
+	if data.first[name] then return end
+	data.first[name] = true
+	output(id, name, math.max(0, now-start), code)
+end
+
+local function add(map: Counts, key: string, value: number)
+	if value > 0 and value < math.huge then map[key] = (map[key] or 0) + value end
+end
+
+local function count(data: Row, name: string, code: string)
+	local values = data.batches[name]
+	if not values then values = {}; data.batches[name] = values end
+	add(values, code, 1)
+end
+
+function Metrics.died(id: number): boolean
+	return rows[id] ~= nil and rows[id].first.FirstDeath == true
+end
+
+function Metrics.cast(id: number, roundId: number, now: number, ability: string, ok: boolean, reason: string)
+	if roundId ~= epoch or not spells[ability] or reason == "Cancelled" or reason == "Malformed"
+		or reason == "Replay" or reason == "RateLimited" or reason == "Unsupported" then return end
+	local data = row(id)
+	if ok then
+		first(id, data, "FirstAction", now, nil)
+		first(id, data, "FirstCast", now, nil)
+		count(data, "Casts", ability)
+	else
+		local code = aliases[reason] or (if reasons[reason] then reason else "Other")
+		count(data, "CastFailed", ability)
+		count(data, "CastRejected", code)
+	end
+end
+
+-- Count exposure to an actual form once, including implicit activations. A
+-- restored character or a second rank of the same form cannot count twice.
+function Metrics.form(id: number, roundId: number?, name: string, value: unknown)
+	if not epoch or roundId ~= epoch or not forms[name] then return end
+	if not (value == true or value == "Active" or (type(value) == "number" and value > 0)) then return end
+	local data = row(id)
+	if data.forms[name] then return end
+	data.forms[name] = true
+	count(data, "Transform", name)
+end
+
+function Metrics.attack(id: number, now: number)
+	if not epoch then return end
+	local data = row(id)
+	if data.first.FirstAttack then return end
+	first(id, data, "FirstAction", now, nil)
+	first(id, data, "FirstAttack", now, nil)
+end
+
+function Metrics.received(id: number, damage: number, protected: number)
+	if not epoch then return end
+	local values = row(id).totals
+	add(values, "DamageTaken", damage)
+	add(values, "Protected", protected)
+end
+
+function Metrics.heal(id: number, amount: number)
+	if epoch then add(row(id).totals, "Healing", amount) end
+end
+
+function Metrics.summon(id: number, clone: boolean, damage: number)
+	if epoch then add(row(id).totals, if clone then "CloneDamage" else "SummonDamage", damage) end
+end
+
+function Metrics.death(id: number, now: number, final: boolean)
+	if not epoch then return end
+	local data = row(id)
+	first(id, data, "FirstDeath", now, nil)
+	if final then add(data.totals, "FinalDeaths", 1) end
+end
+
+function Metrics.takedown(id: number, victim: number, now: number, kill: boolean, final: boolean)
+	if not epoch or id == victim then return end
+	local data = row(id)
+	first(id, data, "FirstTakedown", now, nil)
+	if not kill or mode ~= "Arena" then return end
+	if data.opponents[victim] then add(data.totals, "RepeatKills", 1) end
+	data.opponents[victim] = true
+	if final then add(data.totals, "FinalKills", 1) end
+end
+
+function Metrics.zone(id: number, amount: number, lethal: boolean)
+	if mode ~= "Arena" then return end
+	local values = row(id).totals
+	add(values, "ZoneDamage", amount)
+	if lethal then add(values, "ZoneDeaths", 1) end
+end
+
+function Metrics.scroll(id: number, index: number)
+	if mode == "Arena" and scrolls[index] then count(row(id), "Scroll", scrolls[index]) end
+end
+
+function Metrics.pickup(id: number, item: string, tier: number, swap: boolean)
+	if mode ~= "Arena" or not items[item] then return end
+	local data = row(id)
+	data.tier = "Tier"..tier
+	count(data, "Loot", item)
+	if swap then count(data, "LootSwap", item) end
+end
+
+function Metrics.release(id: number, item: string, seconds: number, drop: boolean)
+	if mode ~= "Arena" then return end
+	local data = rows[id]
+	if not data or not data.tier then return end
+	add(data.tierSeconds, data.tier, seconds)
+	data.tier = nil
+	if drop then count(data, "LootDrop", item) end
+end
+
+function Metrics.tierDamage(id: number, amount: number)
+	local data = rows[id]
+	if data and data.tier then add(data.tierDamage, data.tier, amount) end
+end
+
+function Metrics.gold(id: number, delta: number)
+	if mode ~= "SingleLane" or delta == 0 then return end
+	add(row(id).totals, if delta > 0 then "GoldEarned" else "GoldSpent", math.abs(delta))
+end
+
+function Metrics.level(id: number, current: number, gained: number, now: number)
+	if mode ~= "SingleLane" or gained <= 0 then return end
+	for level=5,30,5 do
+		if current >= level and current-gained < level then
+			output(id, "LevelTime", math.max(0, now-start), "L"..level)
+		end
+	end
+end
+
+function Metrics.purchase(id: number, item: string, at: number)
+	if mode ~= "SingleLane" or not items[item] then return end
+	local data = row(id)
+	first(id, data, "FirstBuy", at, item)
+	count(data, "ItemBuy", item)
+end
+
+-- Client-side tab choice is not authoritative. Identify a build only from
+-- a unique match of at least two recommended items in the latest inventory.
+function Metrics.inventory(id: number, hero: string, owned: {[string]: boolean}, plans: {any}?)
+	if mode ~= "SingleLane" then return end
+	local best: string? = nil
+	local score = 1
+	if plans then
+		for _, plan in plans do
+			local matches = 0
+			for _, item in plan.Items do
+				if owned[item] then matches += 1 end
+			end
+			if matches > score then
+				score, best = matches, hero.."_"..plan.Id
+			elseif matches == score then
+				best = nil
+			end
+		end
+	end
+	row(id).build = best
+end
+
+function Metrics.lastHit(id: number, tier: number?)
+	if mode ~= "SingleLane" then return end
+	local values = row(id).totals
+	add(values, if tier then "CampKills" else "LastHits", 1)
+	if tier and tier >= 4 then add(values, "BossKills", 1) end
+end
+
+function Metrics.objective(roundId: number, kind: string, now: number)
+	if mode ~= "SingleLane" or epoch ~= roundId then return end
+	if kind == "Tower" then
+		add(scene, "TowersDown", 1)
+		if not scene.FirstTower then scene.FirstTower = math.max(0, now-start) end
+	elseif kind == "Guard" then add(scene, "GuardsDown", 1)
+	elseif kind == "Base" and not scene.ThroneTime then scene.ThroneTime = math.max(0, now-start) end
+end
+
+function Metrics.recovery(result: string)
+	if mode == "SingleLane" and dimensions.LaneRecovery[result] then add(scene, result, 1) end
+end
+
+-- Only interval counts are drained. Rates in Explore use Sum, never event count.
+function Metrics.flush()
+	for id, data in rows do
+		for name, values in data.batches do
+			for key, value in values do output(id, name, value, key) end
+		end
+		table.clear(data.batches)
+	end
+end
+
+function Metrics.finish(roundId: number, participant: number?)
+	if epoch ~= roundId then return end
+	Metrics.flush()
+	for id, data in rows do
+		for name, value in data.totals do output(id, name, value, nil) end
+		for key, seconds in data.tierSeconds do
+			output(id, "TierSeconds", seconds, key)
+			output(id, "TierDamage", data.tierDamage[key] or 0, key)
+		end
+		if data.build then output(id, "BuildMatch", 1, data.build) end
+	end
+	-- World counters occur once per round, regardless of the roster size.
+	if participant then
+		for key, value in scene do
+			if dimensions.LaneRecovery[key] then output(participant, "LaneRecovery", value, key)
+			else output(participant, key, value, nil) end
+		end
+	end
+	Metrics.clear()
+end
+
+return table.freeze(Metrics)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX20DBF357A420FDD0211ED4C25EB4DB02">
+<Properties>
+<string name="Name">GameAnalytics</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- One server gateway. Gameplay never depends on delivery to Creator Dashboard.
+local Players = game:GetService("Players")
+local Run = game:GetService("RunService")
+local Http = game:GetService("HttpService")
+local Replicated = game:GetService("ReplicatedStorage")
+local Core = require(script.Parent.AnalyticsCore)
+local Combat = require(script.Parent.CombatMetrics)
+local Heroes = require(Replicated.Shared.Config.HeroConfig).Heroes
+local studio = Run:IsStudio()
+local api = if not studio and game.PlaceId~=0 then game:GetService("AnalyticsService") else nil
+local history:{any} = {}
+local sessions:{[Player]:any} = {}
+local reserved:{[number]:any} = {}
+-- Only one combat epoch can run on a server. Use one present participant
+-- for server-wide counters, even if the original participant has left.
+local activeRound:number?=nil
+local roundStarted=false
+local started=false
+local online=0
+local limiter=Core.limiter()
+local function now():number return workspace:GetServerTimeNow() end
+local function sink(p:Player,e:any)
+	if not api then
+		if #history==512 then table.remove(history,1) end
+		table.insert(history,e)
+		return
+	end
+	local keys=Enum.AnalyticsCustomFieldKeys
+	local fields={
+		[keys.CustomField01.Name]=e.fields[1], [keys.CustomField02.Name]=e.fields[2],
+		[keys.CustomField03.Name]=e.fields[3],
+	}
+	if e.kind=="Custom" then
+		api:LogCustomEvent(p,e.name,e.value,fields)
+	elseif e.kind=="Economy" then
+		local flow=Enum.AnalyticsEconomyFlowType
+		local tx=Enum.AnalyticsEconomyTransactionType
+		api:LogEconomyEvent(p,if e.spent then flow.Sink else flow.Source,e.name,e.value,e.balance,
+			if e.spent then tx.Shop.Name else tx.Gameplay.Name,if e.spent then "Seal" else "Round",fields)
+	elseif e.name=="Onboarding" then
+		api:LogOnboardingFunnelStepEvent(p,e.step,e.label,fields)
+	else
+		api:LogFunnelStepEvent(p,e.name,e.id,e.step,e.label,fields)
+	end
+end
+local log=Core.new(game.PlaceVersion,sink,function(priority)
+	return limiter(os.clock(),online,priority)
+end,Combat.names)
+local Analytics={}
+local function guarded(fn:any,...:any):any
+	local ok,result=pcall(fn,...)
+	if not ok then
+		log.errors+=1
+		if log.errors==1 then warn("[Analytics] Instrumentation failed") end
+		return nil
+	end
+	return result
+end
+local function hero(p:Player):string
+	local id=p:GetAttribute("HeroId")
+	return if type(id)=="string" and Heroes[id] then id else "Other"
+end
+local function step(p:Player,s:any,index:number)
+	Core.advance(s,index,function(i) log.funnel(p,s,"Onboarding",i,nil,nil) end)
+end
+-- Funnel segments are fixed by the first event. When the profile arrives
+-- before the client, hold first-visit steps until the device is known.
+local function identify(p:Player,s:any)
+	if s.pendingIdentity then
+		s.pendingIdentity=nil
+		Core.identify(s,true,function(i) log.funnel(p,s,"Onboarding",i,nil,nil) end)
+	end
+end
+local function attach(p:Player)
+	if sessions[p] then return end
+	local join=p:GetJoinData()
+	local data:any=join.TeleportData
+	local internal=join.SourceGameId==game.GameId and join.SourcePlaceId==game.PlaceId and type(data)=="table"
+	local raw=if internal and type(data.traces)=="table" then data.traces[tostring(p.UserId)] else nil
+	local s=Core.open(Http:GenerateGUID(false),now(),raw)
+	sessions[p]=s
+	online+=1
+	if s.route then
+		log.funnel(p,s,"Transfer",2,data.ticket,s.route)
+		if s.route=="Return" then s.format="Village" end
+	elseif not internal then
+		step(p,s,1)
+		step(p,s,2)
+	end
+end
+
+local function departure(p:Player)
+	local s=sessions[p]
+	if not s then return end
+	identify(p,s)
+	sessions[p]=nil
+	online=math.max(0,online-1)
+	if s.sending then return end
+	if s.search then
+		log.custom(p,s,"SearchEnd",1,"Left",true)
+		log.custom(p,s,"QueueSeconds",now()-s.search,"Left")
+	end
+	if s.live or s.draft then
+		log.custom(p,s,"Departure",1,if s.live then "Battle" else "Draft",true)
+		if s.lesson and s.lesson<6 then log.custom(p,s,"Lesson",1,"Exit"..s.lesson) end
+		if s.live and Combat.died(p.UserId) then log.custom(p,s,"AfterDeath",1,s.hero,true) end
+		-- No Player, Character or callback references live on this record.
+		reserved[p.UserId]=s
+	end
+end
+
+local function transport(group:{Player}, data:any)
+	local traces:{[string]:any}={}
+	local route=if data.match then "Rejoin" elseif data.mode then "Match" elseif data.partyVillage then "Party" else "Return"
+	for _,p in group do
+		local s=sessions[p]
+		if not s then continue end
+		identify(p,s)
+		s.sending=route
+		log.funnel(p,s,"Transfer",1,data.ticket,route)
+		traces[tostring(p.UserId)]=Core.pack(s,route)
+	end
+	return traces
+end
+
+function Analytics.pack(group:{Player},data:any):any
+	return guarded(transport,group,data)
+end
+
+local function profile(p:Player,s:any,key:string,a:any)
+	if key=="Loaded" then
+		if a.new and s.new==nil and not s.deviceSet and not s.ready then
+			s.pendingIdentity=true
+		else
+			Core.identify(s,a.new,function(i) log.funnel(p,s,"Onboarding",i,nil,nil) end)
+		end
+		if a.games>0 then s.pvp=true end
+		if a.trained then s.pastTraining=true end
+	elseif key=="Failure" then
+		if a.attempt==1 or a.attempt==3 or a.attempt==10 or a.attempt%25==0 then
+			log.custom(p,s,"Storage",1,a.stage,true)
+		end
+	elseif key=="Cosmetic" then
+		if a.spent>0 then log.coins(p,s,a.spent,a.balance,true) end
+	elseif key=="Saved" or key=="Duplicate" or key=="Queued" then
+		if not Core.once(s,key..a.id) then return end
+		log.custom(p,s,"Save",1,key,true)
+		if key~="Saved" or not Core.once(s,"credit"..a.id) then return end
+		local b,c=a.before,a.after
+		local label=if Heroes[a.hero] then a.hero else "Other"
+		log.custom(p,s,"Reward",1,label,true)
+		if c.coins>b.coins then log.coins(p,s,c.coins-b.coins,c.coins,false) end
+		for k,v in {XP=c.xp-b.xp,Level=c.level-b.level,Rank=c.rank-b.rank,Daily=a.daily,
+			Achievement=a.achievements,Cosmetic=a.cosmetics,["Mastery-"..label]=c.mastery-b.mastery} do
+			if v>0 then log.custom(p,s,"Progress",v,k) end
+		end
+	end
+end
+
+local function endRound(p:Player,s:any,reason:string)
+	if activeRound and activeRound==s.round and roundStarted then
+		activeRound=nil
+		log.custom(p,s,"RoundEnd",1,reason,true)
+	end
+end
+local function observe(p:Player,key:string,a:any)
+	local s=sessions[p]
+	if not s then return end
+	if key=="Queue" or key=="Draft" then identify(p,s) end
+	if key=="Queue" then
+		local format=Core.format(a.mode,a.size,a.bots)
+		if format=="Village" then return end
+		if s.search and s.format==format then return end
+		s.format,s.search=format,now()
+		step(p,s,4)
+		step(p,s,5)
+		local side=if a.side=="Blue" then "Blue" elseif a.side=="Red" then "Red" else "Free"
+		log.custom(p,s,"Search",1,(if p.PartyId=="" then "Solo-" else "Party-")..side,true)
+	elseif key=="Matched" or key=="Cancel" then
+		if not s.search then return end
+		if key=="Matched" then step(p,s,6) end
+		log.custom(p,s,"SearchEnd",1,key,true)
+		log.custom(p,s,"QueueSeconds",now()-s.search,key)
+		s.search=nil
+	elseif key=="Memory" then
+		if (s.memoryAt or 0)<=now() then
+			s.memoryAt=now()+15
+			log.custom(p,s,"Storage",1,a,true)
+		end
+	elseif key=="TransferFailed" then
+		if s.sending then log.custom(p,s,"TransferError",1,s.sending,true) end
+		s.sending=nil
+	elseif key=="ReturnAttempt" then
+		log.custom(p,s,"ReturnAttempt",1,nil,true)
+	elseif key=="ReturnOutcome" then
+		if a=="Restored" and reserved[p.UserId] then
+			local old=reserved[p.UserId]
+			reserved[p.UserId]=nil
+			old.device=s.device
+			sessions[p]=old
+			s=old
+		end
+		log.custom(p,s,"ReturnOutcome",1,a,true)
+	elseif key=="Draft" then
+		if s.round==a.round then return end
+		s.round,s.draft,s.finished,s.chosen,s.lesson,s.viewed,s.voted=a.round,true,false,nil,nil,nil,nil
+		s.live,s.bots,s.format=false,a.bots,Core.format(a.mode,a.size,a.bots)
+		s.hero,s.heroReady=nil,nil
+		step(p,s,7)
+		if a.bots then
+			log.custom(p,s,"Training",1,"Start")
+			if not s.trained and not s.pvp then
+				s.trained=true
+				log.funnel(p,s,"TrainingToPvP",1,s.id,nil)
+			end
+		end
+	elseif key=="Chosen" and s.draft and not s.chosen then
+		s.chosen,s.hero=now(),hero(p)
+		step(p,s,8)
+		log.custom(p,s,"Pick",1,s.hero)
+	elseif key=="Spawn" and s.chosen and not s.heroReady then
+		s.heroReady=true
+		log.custom(p,s,"HeroSeconds",now()-s.chosen,s.hero)
+	elseif key=="Battle" and not s.live then
+		s.live,s.draft,s.hero=true,false,hero(p)
+		step(p,s,9)
+		if s.battles<3 then
+			s.battles+=1
+			log.funnel(p,s,"Battles",s.battles,s.id,nil)
+		end
+		if not s.bots and not s.pvp then
+			s.pvp=true
+			log.custom(p,s,"FirstPvP",1,if s.trained or s.pastTraining then "Trained" else "Direct")
+			if s.trained then log.funnel(p,s,"TrainingToPvP",2,s.id,nil) end
+		end
+		if activeRound and activeRound==s.round and not roundStarted then
+			roundStarted=true
+			log.custom(p,s,"RoundStart",1,"World",true)
+		end
+		log.custom(p,s,"MatchStart",1,s.hero,true)
+	elseif key=="Finish" then
+		if s.finished or (not s.draft and not s.live) then return end
+		endRound(p,s,a.reason)
+		s.finished,s.draft,s.live=true,false,false
+		local completed=a.reason=="Time" or a.reason=="Throne" or a.reason=="Forfeit"
+		s.completed=completed
+		log.custom(p,s,"MatchEnd",1,a.reason,true)
+		if s.bots then
+			log.custom(p,s,"Training",1,if completed then "Completed" else "Exit",true)
+			if s.lesson and s.lesson<6 then log.custom(p,s,"Lesson",1,"Exit"..s.lesson) end
+		end
+		if not completed then return end
+		step(p,s,10)
+		log.custom(p,s,"MatchSeconds",a.seconds,a.reason)
+		local row=a.row
+		if not row then return end
+		local win=if row:GetAttribute("Won") then 1 else 0
+		log.custom(p,s,"Win",win,s.hero,true)
+		local side=row:GetAttribute("TeamId")
+		if side=="Blue" or side=="Red" then log.custom(p,s,"SideWin",win,side) end
+		for _,stat in {"Kills","Deaths","Assists","Damage"} do
+			log.custom(p,s,stat,row:GetAttribute(stat) :: number,s.hero)
+		end
+	elseif key=="Voted" and s.finished and not s.voted then
+		s.voted=true
+		log.custom(p,s,"Replay",1,nil,true)
+	elseif key=="Aborted" then
+		endRound(p,s,a)
+		log.custom(p,s,"MatchEnd",1,a,true)
+		s.draft,s.live,s.finished=false,false,true
+	else
+		profile(p,s,key,a)
+	end
+end
+
+function Analytics.event(p:Player,key:string,a:any?)
+	guarded(observe,p,key,a)
+end
+
+local function client(p:Player,kind:any,value:any,epoch:any)
+	local s=sessions[p]
+	if not s or not Core.accept(s,now()) then return end
+	if kind=="Device" and not s.deviceSet then
+		s.device,s.deviceSet=Core.device(value),true
+		identify(p,s)
+	elseif kind=="Village" and p:GetAttribute("InVillage") and not s.ready then
+		s.ready=true
+		identify(p,s)
+		step(p,s,3)
+		log.custom(p,s,"LoadSeconds",now()-s.arrival,nil)
+	elseif kind=="Results" and s.finished and s.completed and not s.viewed and epoch==s.round then
+		s.viewed=true
+		step(p,s,11)
+		log.custom(p,s,"ResultsViewed",1,s.hero,true)
+	elseif kind=="Lesson" and s.live and s.bots and epoch==s.round then
+		if value=="Skipped" and s.lesson and s.lesson<6 then
+			s.lesson=6
+			log.custom(p,s,"Lesson",1,"Skipped")
+		elseif type(value)=="number" and value%1==0 and value>=0 and value<=5 and value>(s.lesson or -1) then
+			for i=(s.lesson or -1)+1,value do log.custom(p,s,"Lesson",1,if i==0 then "Start" else "Done"..i) end
+			s.lesson=if value==5 then 6 else value
+		end
+	elseif kind=="Health" and (s.nextHealth or 0)<=now() and type(value)=="table" then
+		s.nextHealth=now()+55
+		if type(value[1])=="number" and value[1]>0 and value[1]<=100 then log.custom(p,s,"SlowFrames",value[1],nil) end
+		if type(value[2])=="number" and value[2]>0 and value[2]%1==0 and value[2]<=1000 then log.custom(p,s,"AssetErrors",value[2],nil) end
+		log.custom(p,s,"NetworkMs",p:GetNetworkPing()*1000,nil)
+	end
+end
+
+local function summary(user:number,name:string,value:number,dimension:string?)
+	local p=Players:GetPlayerByUserId(user)
+	local s=if p then sessions[p] else nil
+	if not p or not s or not Combat.valid(name,dimension) then return end
+	if name=="FirstAction" and not s.action then
+		s.action=true
+		log.custom(p,s,"FightDelay",now()-s.origin,s.hero,true)
+	end
+	local detail=dimension or s.hero
+	if name=="GuardsDown" or name=="TowersDown" or name=="FirstTower" or name=="ThroneTime" then
+		detail="World"
+	elseif dimension and (name=="ItemBuy" or name=="FirstBuy" or name=="Loot" or name=="CastRejected"
+		or name=="LootSwap" or name=="Casts" or name=="CastFailed") then
+		detail=(s.hero or "Other").."_"..dimension
+	end
+	log.custom(p,s,name,value,detail,name=="FirstDeath" or name=="FirstAction")
+end
+function Analytics.begin(epoch:number,mode:string,startedAt:number)
+	if mode=="Arena" or mode=="SingleLane" then
+		activeRound,roundStarted=epoch,false
+		guarded(Combat.begin,epoch,mode,startedAt,function(...:any) guarded(summary,...) end)
+	end
+end
+function Analytics.finish(epoch:number,participant:number?)
+	guarded(Combat.finish,epoch,participant)
+end
+function Analytics.reset()
+	activeRound,roundStarted=nil,false
+	table.clear(reserved)
+	guarded(Combat.clear)
+end
+function Analytics.inspect():any
+	if not studio then return nil end
+	return {events=table.clone(history),sent=log.sent,dropped=log.dropped,errors=log.errors,online=online}
+end
+function Analytics.start()
+	if started then return end
+	started=true
+	Players.PlayerAdded:Connect(function(p) guarded(attach,p) end)
+	Players.PlayerRemoving:Connect(function(p) guarded(departure,p) end)
+	for _,p in Players:GetPlayers() do guarded(attach,p) end
+	local remote=Instance.new("RemoteEvent")
+	remote.Name="ClientDiagnostics"
+	remote.OnServerEvent:Connect(function(...:any) guarded(client,...) end)
+	remote.Parent=Replicated
+	game:BindToClose(function()
+		for p,s in sessions do
+			if s.live or s.draft then Analytics.event(p,"Aborted","Shutdown") end
+		end
+	end)
+	task.spawn(function()
+		while started do
+			task.wait(90)
+			guarded(Combat.flush)
+			script:SetAttribute("Failed",log.errors)
+			script:SetAttribute("Dropped",log.dropped)
+		end
+	end)
+end
+return Analytics
 ]]></ProtectedString>
 </Properties>
 </Item>

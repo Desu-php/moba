@@ -1,6 +1,7 @@
 --!strict
 -- en|es|pt|fr|de|it|pl|tr|id|vi|th|ja|ko|zh-cn|zh-tw|ar|hi
 local entries: {[string]:string} = {
+	["Повторяем сохранение…"] = "Retrying save…|Reintentando guardar…|Tentando salvar de novo…|Nouvelle tentative de sauvegarde…|Erneuter Speicherversuch…|Riprovo a salvare…|Ponawianie zapisu…|Kaydetme yeniden deneniyor…|Mencoba menyimpan lagi…|Đang thử lưu lại…|กำลังลองบันทึกอีกครั้ง…|保存を再試行中…|저장 재시도 중…|正在重试保存…|正在重試儲存…|جارٍ إعادة محاولة الحفظ…|फिर से सेव कर रहे हैं…",
 	["Ученик академии"] = "Academy Student|Estudiante de la academia|Aluno da academia|Élève de l’académie|Akademieschüler|Allievo dell’accademia|Uczeń akademii|Akademi öğrencisi|Murid Akademi|Học viên ninja|นักเรียนโรงเรียนนินจา|忍者学校生|아카데미 학생|忍者学校学员|忍者學校學員|طالب الأكاديمية|अकादमी का छात्र",
 	["Генин"] = "Genin|Genin|Genin|Genin|Genin|Genin|Genin|Genin|Genin|Hạ nhẫn|เกะนิน|下忍|하급 닌자|下忍|下忍|غينين|गेनिन",
 	["Профиль"] = "Profile|Perfil|Perfil|Profil|Profil|Profilo|Profil|Profil|Profil|Hồ sơ|โปรไฟล์|プロフィール|프로필|个人资料|個人資料|الملف الشخصي|प्रोफ़ाइल",

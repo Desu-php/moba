@@ -68,7 +68,9 @@ end
 function D.pulse64(rank:number,agi:number,int:number):(number,number)
  return .24*rank*agi,5+5*rank+int*rank/16
 end
-function D.sees(viewer:Model?,target:Model):boolean
+-- The shared catalog runs in CLI tests too. Only two model operations are used.
+type Observer = {GetAttribute:(any,string)->any, GetPivot:(any)->any}
+function D.sees(viewer:Observer?,target:Observer):boolean
  if not viewer or not viewer:GetAttribute("NejiEye") or Identity.targetKind(target)~="Hero"
   or viewer:GetAttribute("ObitoRealm")~=target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase") then return false end
  local rank=(viewer:GetAttribute("NejiEyeRank") or 0) :: number

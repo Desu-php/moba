@@ -63,3 +63,40 @@ refused.matches[1].entry.eligible=false
 assert(Profile.apply(current,refused).modes.Arena.games==6)
 assert(Profile.apply(current,result("other",now+20000,"Classic")).progress.xp==current.progress.xp)
 print("PASS bounded history, very old replay rejected, no AFK/Classic entry")
+
+local delayed=result("unseen/1",now+25,"Arena")
+local journal=Profile.stage(current,delayed,17)
+local serial=Profile.commit(journal,delayed,17,{})
+assert(serial.modes.Arena.games==7 and current.modes.Arena.games==6 and not serial.pending)
+assert(Profile.apply(serial,delayed).modes.Arena.games==7)
+assert(Profile.apply(serial,result("server-a/1",now+25000,"SingleLane")).modes.SingleLane.games==141)
+local legacy:any=table.clone(current)
+legacy.retired,legacy.sealed=nil,nil
+assert(Profile.apply(legacy,valley).modes.SingleLane.games==141)
+assert(not pcall(Profile.stage,legacy,valley,18))
+assert(not pcall(Profile.migrate,{version=1}))
+assert(not pcall(Profile.migrate,{version=2,progress=false}))
+local corrupt:any=table.clone(current)
+corrupt.pending={matches="broken",changes={}}
+assert(not pcall(Profile.migrate,corrupt))
+print("PASS delayed unseen award after 140 games, legacy watermark, duplicate ID, corrupt journal and wrong owner")
+
+local rejected=Profile.apply(cosmetic,equip("Ice",now+50))
+rejected.progress.coins=200
+local retry=Profile.apply(rejected,equip("Ice",now+50))
+assert(not retry.progress.purchased.Ice and retry.progress.coins==200)
+print("PASS rejected purchase cannot spend a later balance after ambiguous ACK")
+
+for i=141,665 do current=Profile.apply(current,result("m"..i,now+100*i,"SingleLane")) end
+local function size(entries:{[string]:number}):number
+	local n=0
+	for _ in entries do n+=1 end
+	return n
+end
+assert(size(current.receipts)==128 and size(current.retired)==512 and current.sealed>now)
+assert(Profile.apply(current,valley).progress.xp==current.progress.xp)
+local rolling=table.clone(current)
+rolling.through+=100
+local upgraded=Profile.migrate(rolling)
+assert(upgraded.sealed==rolling.through and next(upgraded.retired)==nil)
+print("PASS bounded 640 identifiers, old replay with original time, mixed v2 watermark")

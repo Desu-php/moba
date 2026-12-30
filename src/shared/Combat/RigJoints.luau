@@ -59,9 +59,9 @@ function Rig.copyBody(source: Model, rig: Model)
   if j:IsA("Motor6D") then
    local a,b=j.Part0,j.Part1
    if not a or not b then j:Destroy();continue end
-   j.Part0=parts[a] or a
-   j.Part1=parts[b] or b
-   if not j.Part0:IsDescendantOf(rig) or not j.Part1:IsDescendantOf(rig) then j:Destroy();continue end
+   local first,second=parts[a] or a,parts[b] or b
+   if not first:IsDescendantOf(rig) or not second:IsDescendantOf(rig) then j:Destroy();continue end
+   j.Part0,j.Part1=first,second
    j.Transform=CFrame.identity
   elseif j:IsA("AnimationConstraint") then
    j.Attachment0=remap(j.Attachment0)
