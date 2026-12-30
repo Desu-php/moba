@@ -44,6 +44,7 @@ local ColorSequence,TweenInfo={new=tuple},{new=tuple}
 local function signal()
 	local callbacks={}
 	return {
+		listeners=function() return #callbacks end,
 		Connect=function(_,fn) table.insert(callbacks,fn) end,
 		Fire=function(_,...)
 			for _,fn in callbacks do fn(...) end
@@ -430,8 +431,20 @@ local function frame()
 	now+=.2
 	run.Heartbeat:Fire()
 end
-local initial
-for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
+local initial,initialListeners
+local function liveListeners()
+	local n=0
+	for item in live do
+		for _,evt in item.signals do n+=evt.listeners() end
+		for _,evt in item do
+			if type(evt)=="table" and type(evt.listeners)=="function" then n+=evt.listeners() end
+		end
+	end
+	return n
+end
+local modes={"SingleLane","SingleLane","Arena","SingleLane","Arena","Arena","SingleLane","SingleLane","Arena","SingleLane"}
+local actions={"Replay","Quick","Village","Search","Replay","Village","Replay","Quick","Village","Search"}
+for epoch,mode in modes do
 	state:SetAttribute("RoundId",epoch)
 	state:SetAttribute("Phase","SelectingHeroes")
 	state:SetAttribute("DraftEnds",now+25)
@@ -555,10 +568,15 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	end
 	player:SetAttribute("ShopOpen",true)
 	guide(true,now)
-	assert(not toggle.Visible and exit.Visible)
+	assert(not guideGui.Enabled,"training exit overlaps the shop inventory tab")
+	local sent=#posted
+	exit.Activated:Fire()
+	assert(#posted==sent,"a late exit tap must not leave training from the shop")
+	player:SetAttribute("ShopOpen",nil)
+	guide(true,now)
+	assert(guideGui.Enabled and exit.Visible,"training exit did not return after the shop closed")
 	click(exit)
 	assert(posted[#posted][2]=="ExitTraining" and posted[#posted][3]==epoch)
-	player:SetAttribute("ShopOpen",nil)
 	guide(false,now)
 	assert(not guideGui.Enabled)
 	local entries=create("Results",state)
@@ -635,7 +653,7 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	assert(rewards.Visible and rewards:FindFirstChild("Milestones") and rewards:FindFirstChild("Gain"))
 	assert(not panel:WaitForChild("Table").Visible and not panel:WaitForChild("Podium").Visible)
 	for _,key in {"Quick","Search","Replay","Village"} do assert(panel:WaitForChild(key).Visible) end
-	local action=({"Replay","Quick","Village","Search"})[epoch]
+	local action=actions[epoch]
 	local before=#posted
 	local button=panel:WaitForChild(action)
 	button.Activated:Fire()
@@ -649,19 +667,30 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	entries:Destroy()
 	initial=initial or count()
 	assert(count()==initial,"client instance count grew across rounds")
+	-- Advance the controller clock, with no real renderer, network or physics.
+	for tick=1,300 do
+		frame()
+		update(false,now)
+		if tick==30 or tick==300 then
+			local listeners=liveListeners()
+			initialListeners=initialListeners or listeners
+			assert(listeners==initialListeners and count()==initial and not timer and mounted==cleaned)
+			print("PASS client cleanup",epoch,mode,"seconds",tick/5,"objects",count(),"listeners",listeners)
+		end
+	end
 end
 local cancelled=create("Results",state)
-cancelled:SetAttribute("RoundId",5)
+cancelled:SetAttribute("RoundId",#modes+1)
 cancelled:SetAttribute("Count",0)
 cancelled:SetAttribute("Winner","")
-state:SetAttribute("RoundId",5)
+state:SetAttribute("RoundId",#modes+1)
 state:SetAttribute("FinishReason","Cancelled")
 state:SetAttribute("Phase","Finished")
 update(true,now)
 panel:WaitForChild("Replay").Activated:Fire()
-assert(posted[#posted][2]=="Search" and posted[#posted][3]==5)
-assert(mounted==3 and cleaned==3)
-print("PASS round client controls: independent touch identities, tutorial skip/replay/exit, profile, tasks, seals, 4 viewports, draft, receipts, replay, cancellation, 3 field mounts/cleanups")
+assert(posted[#posted][2]=="Search" and posted[#posted][3]==#modes+1)
+assert(mounted==6 and cleaned==6)
+print("PASS round client controls: independent touch identities, tutorial skip/replay/exit, profile, tasks, seals, 4 viewports, draft, receipts, replay, cancellation, 6 field mounts/cleanups")
 
 -- Isolate queue controls from the other mounted screens. Reuse the same
 -- attribute, signal, and UI doubles as the results and lobby tests above.

@@ -43,7 +43,7 @@ local CFrame={new=function(p)
 	return setmetatable({},{__mul=function(_,frame) return frame end})
 end,Angles=function() return 1 end,
 	lookAlong=function(p,dir) return {Position=p,LookVector=dir} end}
-local Color3={fromRGB=noop}
+local Color3={fromRGB=noop,new=noop}
 local Enum={PartType={},Material={}}
 local OverlapParams,RaycastParams={new=function() return {} end},{new=function() return {} end}
 local debug={profilebegin=noop,profileend=noop}
@@ -175,7 +175,7 @@ assert(not structures.CanReceive(core),"no tower registered during setup")
 structures.Register(tower)
 local creep=actor("Minion","Blue",vec(28,0,0))
 creep.attr.MinionType,creep.attr.Lane="Melee","Mid"
-for _,count in {1,2,5,1} do
+for _,count in {1,2,3,4,5,1} do
 	state.phase="InProgress"
 	state.teams.Blue.count,state.teams.Red.count=count,count
 	tower.hp.Health=Towers.Health
@@ -364,6 +364,152 @@ assert(not trapped.Parent and ai.GetCount()==0)
 services.CombatMetrics.finish(9,1)
 assert(recovery.Attempt==3 and recovery.Despawn==1 and not recovery.Moved)
 print("PASS Valley: immobilized test unit preserved three recovery warnings and the final despawn")
+
+-- Release each minion after one forced recovery. Follow MoveTo orders in
+-- speed-limited increments, including the lateral step and the return to the
+-- same target. A warning or the Moved counter alone is not proof of arrival.
+for cycle=1,3 do
+	table.clear(warnings)
+	local counters={}
+	local epoch=9+cycle
+	services.CombatMetrics.begin(epoch,"SingleLane",0,function(_,key,value,reason)
+		if key=="LaneRecovery" then counters[reason]=value end
+	end)
+	ai.Reset()
+	ai.SetRunning(true)
+	visible={}
+	local group={}
+	for i=1,3*#Config.WaveComposition do
+		local z=60*i
+		local kind=Config.WaveComposition[(i-1)%#Config.WaveComposition+1]
+		local stats=Config.Types[kind]
+		local target=actor("Hero","Red",vec(0,0,z))
+		local body=actor("Minion","Blue",vec(-stats.AttackRange-6,0,z))
+		local routeZ={vec(-44,0,z),vec(44,0,z)}
+		table.insert(visible,target)
+		group[body]={target=target,stats=stats,origin=body.PrimaryPart.Position}
+		ai.Register(body,"Blue",kind,"Mid",routeZ,stats,0)
+	end
+	for step=1,50 do
+		now=step*Config.UpdateInterval
+		ai.Update(now)
+		if now<Config.StuckTime then continue end
+		for body,item in group do
+			if body.swing then continue end
+			local root=body.PrimaryPart
+			local delta=body.destination-root.Position
+			if delta.Magnitude>1 then
+				root.Position+=delta.Unit*math.min(delta.Magnitude,item.stats.WalkSpeed*Config.UpdateInterval)
+			end
+			if math.abs(root.Position.Z-item.origin.Z)>1 then item.detour=true end
+		end
+	end
+	for body,item in group do
+		assert(body.Parent and item.detour and body.swing==item.target)
+		assert((body.PrimaryPart.Position-item.target.PrimaryPart.Position).Magnitude<=item.stats.AttackRange)
+	end
+	services.CombatMetrics.finish(epoch,1)
+	assert(counters.Attempt==12 and counters.Moved==12 and not counters.Despawn and #warnings==12)
+	print("PASS Valley recovery",cycle,"12 stationary, 12 moved, 12 attack orders in range, no despawn")
+	ai.Reset()
+end
+
+-- Roll out three mirrored waves using the live clock and spawner, then stage
+-- their Blue side together at the Red tower with no defenders. No collision,
+-- defensive fire or windup simulation: damage is applied on the attack order.
+do
+	local rules=(function()
+-- LOAD GameModeConfig
+	end)()
+	local plan=shared.Game.ValleyPlan
+	shared.Config.GameModeConfig=rules
+	services.TeamService.GetActiveTeams=function() return Match.active(state) end
+	services.MinionAIService=ai
+	services.MapBuilder={Route=function(_,_,reverse)
+		local path={}
+		for i,p in plan.Route do path[if reverse then #plan.Route+1-i else i]=vec(p[1],0,p[2]) end
+		return path
+	end}
+	sides.Red.Reverse=true
+	for team,side in sides do
+		spawns:FindFirstChild(team):FindFirstChild("Mid").Position=services.MapBuilder.Route(map,"Mid",side.Reverse)[1]
+	end
+	local waves=(function()
+-- LOAD MinionSpawnerService
+	end)()
+	waves.Start(map)
+	local th=plan.Towers.Red
+	tower.PrimaryPart.Position=vec(th[1],0,th[3])
+	core.PrimaryPart.Position=vec(plan.FortressX,0,0)
+	structures.Register(tower)
+	local record=structures.Register(core)
+	local hits={}
+	local canDamage=services.DamageService.CanDamage
+	local strike=services.NpcStrike.begin
+	services.DamageService.CanDamage=function(a,b)
+		return canDamage(a,b) and b.hp.Health>0 and structures.CanReceive(b)
+	end
+	services.BaseService.GetAll=function() return {record} end
+	services.NpcStrike.begin=function(m,target,_,_,range,amount)
+		assert(services.DamageService.CanDamage(m,target))
+		assert((m.PrimaryPart.Position-target.PrimaryPart.Position).Magnitude<=range)
+		assert(target==tower or target==core)
+		if target==tower then assert(defense.multiplier(tower)==1) end
+		hits[target]+=1
+		target.hp.Health=math.max(0,target.hp.Health-amount)
+		return true
+	end
+	for cycle=1,3 do
+		state.phase="WaitingForPlayers"
+		state.teams.Blue.count,state.teams.Red.count=5,5
+		tower.attr.RoundId,core.attr.RoundId=state.roundId,state.roundId
+		tower.hp.Health,core.hp.Health=Towers.Health,rules.BaseHealth
+		hits[tower],hits[core]=0,0
+		table.clear(warnings)
+		assert(Match.advance(state,-rules.PreparationTime,10,2,rules.PreparationTime,Config.FirstWaveDelay))
+		assert(Match.advance(state,0,10,2,rules.PreparationTime,Config.FirstWaveDelay))
+		for frame=1,920 do
+			now=frame/20
+			if waves.HasRoom() and Match.waveDue(state,now,Config.WaveInterval) then
+				assert(now==Config.FirstWaveDelay+(state.wave-1)*Config.WaveInterval)
+				waves.Wave(state.wave,now)
+			end
+			waves.Step()
+		end
+		assert(state.wave==3 and ai.GetCount()==24 and waves.HasRoom())
+		ai.RemoveTeam("Red")
+		assert(ai.GetCount()==12)
+		visible={}
+		for m,npc in ai.GetAll() do
+			local line=(npc.serial-1)//8
+			local offset=((npc.serial-1)%8)//2
+			m.attr.MinionType=npc.kind
+			m.PrimaryPart.Position=tower.PrimaryPart.Position+vec(-10-line*5,0,(offset-1.5)*4.2)
+			table.insert(visible,m)
+		end
+		ai.SetRunning(true)
+		local step=0
+		while core.hp.Health>0 and step<750 do
+			step+=1
+			now+=Config.UpdateInterval
+			ai.Update(now)
+			for m,npc in ai.GetAll() do
+				if not m.destination then continue end
+				local delta=m.destination-npc.root.Position
+				if delta.Magnitude>1 then
+					npc.root.Position+=delta.Unit*math.min(delta.Magnitude,npc.stats.WalkSpeed*Config.UpdateInterval)
+				end
+			end
+		end
+		assert(tower.hp.Health==0 and core.hp.Health==0 and Match.eliminate(state,"Red",now))
+		assert(state.winner=="Blue" and not Match.eliminate(state,"Red",now))
+		print("PASS Valley siege",cycle,"tower",hits[tower],"throne",hits[core],"steps",step,"warnings",#warnings)
+		waves.Reset()
+		assert(not next(ai.GetAll()) and ai.GetCount()==0 and Match.reset(state))
+	end
+	services.NpcStrike.begin=strike
+	services.DamageService.CanDamage=canDamage
+end
 
 -- GuySenpu stuns a minion before applying a 35% slow. On a freshly spawned
 -- creep the only copy of its original speed is the movement lock snapshot.

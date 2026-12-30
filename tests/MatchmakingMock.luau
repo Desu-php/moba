@@ -397,3 +397,95 @@ assert(shared)
 for id=1,60 do assert(seen[id]) end
 assert(#records.All.waiting==0 and #records.All.batches==0)
 print("PASS summaries, MemoryStore outage and lost commit, cancelled party, 60 exact + quick players on three servers")
+
+-- Thirty simultaneous visitors in each village. Every five friends hold a
+-- side, so the six 5v5 manifests all require both servers and a second poll.
+records,calls={},{}
+local function fullVillage(side,firstId)
+	local queue, create=server()
+	for i=0,5 do
+		local party={}
+		for j=1,5 do party[j]=create(firstId+5*i+j,side) end
+		assert(queue:joinGroup(party,lane,10))
+	end
+	return queue
+end
+local red, blue=fullVillage("Red",0),fullVillage("Blue",30)
+for i=0,4 do
+	poll(red,2*i)
+	poll(blue,2*i)
+end
+local assigned,signatures={},{}
+assert(#calls==12 and #records.All.waiting==0 and #records.All.batches==0)
+for _,call in calls do
+	assert(call.mode==lane and #call.users==10 and #call.group==5)
+	local signature=table.concat(call.users,",")
+	assert(not signatures[call.id] or signatures[call.id]==signature)
+	signatures[call.id]=signature
+	for _,p in call.group do
+		local id=p.UserId
+		assert(not assigned[id] and table.find(call.users,id)%2==(if id<=30 then 0 else 1))
+		assigned[id]=call.id
+	end
+end
+for id=1,60 do assert(assigned[id] and assigned[id]==assigned[id-(id-1)%5]) end
+print("PASS 30+30 entrants, 12 parties, six cross-village 5v5 matches, no extra leases")
+
+-- One arrival per second, alternating villages, both polling every two
+-- seconds. Waiting players cancel after 30 s, including a solo with no rival.
+local formats={}
+for _,mode in {lane,"Arena"} do
+	for _,size in require("../src/shared/Config/MatchSizes").Options[mode] do
+		table.insert(formats,{mode,size})
+	end
+end
+local function flow(n,policy)
+	records,calls={},{}
+	local hubs,create={},{}
+	for i=1,2 do hubs[i],create[i]=server() end
+	local visitors,waits,cancelled={},{},{}
+	local cursor,total,matched,cancels=0,0,0,0
+	for tick=0,n+36 do
+		now=tick
+		if tick<n then
+			local hub=tick%2+1
+			local mode,size=table.unpack(formats[tick%#formats+1])
+			local side=if mode==lane then (if tick<#formats then "Blue" else "Red") else nil
+			if policy=="Quick" then mode,size,side="Any",0,nil end
+			if policy=="Duel" then mode,size,side="Arena",2,nil end
+			local p=create[hub](tick+1,side)
+			visitors[tick+1]=p
+			assert(hubs[hub]:join(p,mode,size))
+		end
+		local id=tick-29
+		if visitors[id] and not waits[id] then
+			hubs[(id-1)%2+1]:leave(visitors[id])
+			cancelled[id]=true
+			cancels+=1
+		end
+		if tick%2==0 then
+			for _,hub in hubs do poll(hub,tick) end
+			while cursor<#calls do
+				cursor+=1
+				local call=calls[cursor]
+				for _,p in call.group do
+					local uid=p.UserId
+					assert(not waits[uid] and not cancelled[uid])
+					local slot=assert(table.find(call.users,uid))
+					if p.QueueSide then assert(call.mode==lane and slot%2==(if p.QueueSide=="Blue" then 1 else 0)) end
+					waits[uid]=tick-uid+1
+					total+=waits[uid]
+					matched+=1
+				end
+			end
+		end
+	end
+	assert(#records.All.waiting==0 and #records.All.batches==0)
+	assert(matched+cancels==n and matched%2==0)
+	if policy~="Exact" then assert(matched==n-n%2) end
+	print("PASS flow",policy,n,matched,cancels,total)
+end
+print("flow columns: policy visitors matched cancelled total_wait_of_matched_s")
+for n=1,10 do
+	for _,policy in {"Exact","Duel","Quick"} do flow(n,policy) end
+end

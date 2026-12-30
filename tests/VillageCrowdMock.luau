@@ -1,7 +1,7 @@
 --!nocheck
 -- Run with run-village-seats.ps1. Real player admission, village, queues and
 -- draft. Stand in for Roblox services, character geometry and the network.
-local function simulate(studio, capacity, arrivals, exits)
+local function simulate(studio, capacity, arrivals, exits, visitors)
 local function noop() end
 local task = {spawn=function(fn,...) fn(...) end, wait=noop}
 task.defer=task.spawn
@@ -134,22 +134,23 @@ if arrivals then
 	assert(state.teams.Blue.count==2 and state.teams.Red.count==2)
 	return first.UserId~=expected
 end
+local count=visitors or capacity
 local used={}
-for i=1,capacity do
+for i=1,count do
 	local p=join(i)
 	assert(not used[p.RespawnLocation.Position])
 	used[p.RespawnLocation.Position]=true
 end
 step()
-assert(teams.Count()==capacity and teams.ExpectedPlayers()==0 and next(teams.Roster().members)==nil)
+assert(teams.Count()==count and teams.ExpectedPlayers()==0 and next(teams.Roster().members)==nil)
 assert(state.teams.Blue.count==0 and state.teams.Red.count==0 and not teams.StartLobby(players.list[1]))
-assert(lobby.Visitors==capacity and not lobby.Started)
+assert(lobby.Visitors==count and not lobby.Started)
 for i=1,30 do
-	local p=table.remove(players.list,11)
+	local p=table.remove(players.list,math.min(11,count))
 	p.Parent=nil
 	players.PlayerRemoving.fire(p)
 	local replacement=join(capacity+i)
-	assert(replacement.RespawnLocation==p.RespawnLocation and teams.Count()==capacity)
+	assert(replacement.RespawnLocation==p.RespawnLocation and teams.Count()==count)
 end
 local samples={}
 for i=1,500 do
@@ -165,7 +166,9 @@ end
 assert(writes==0 and (if studio then reads==0 else reads>=18 and reads<=21))
 assert(lobby.WaitingSingleLane10==0 and lobby.WaitingArena8==0)
 table.sort(samples)
-print("PASS admission, 30 replacements, 500 scans",capacity,"visitors, CLI p95 ms",samples[475])
+print("PASS admission, 30 replacements, 500 scans",count,"studio",studio,"p50/p95/p99/max ms",
+	samples[250],samples[475],samples[495],samples[500],"reads",reads)
+if visitors then return end
 for i=1,10 do stand(capacity-10+i,"SingleLane10_"..i) end
 if not studio then
 	for i=1,8 do stand(i,"Arena8_"..i) end
@@ -232,6 +235,7 @@ else
 end
 end
 
+for _,n in {1,2,5,10,11} do simulate(false,30,nil,nil,n) end
 simulate(false,30)
 simulate(true,30)
 simulate(false,60)

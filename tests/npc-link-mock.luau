@@ -123,8 +123,8 @@ local function server(onLife,onMotion)
 end
 
 -- One-way delays on both the ready handshake and snapshots. Deliver reliable life events
--- first at equal timestamps. Loss bursts hit the first packet of each 50 on each link.
-local function transport(oneWay)
+-- first at equal timestamps. Only server-to-viewer motion packets can be lost.
+local function transport(oneWay,period)
  now=oneWay
  local sent,lost,restored=0,0,0
  local queue={}
@@ -133,7 +133,7 @@ local function transport(oneWay)
  end,function(_,p,b)
   sent+=1
   p.sent=(p.sent or 0)+1
-  if oneWay>0 and (p.sent-1)%50==0 then lost+=1 return end
+  if period and (p.sent-1)%period==0 then lost+=1 return end
   table.insert(queue,function() p.motion(b) end)
  end)
  local peers={}
@@ -147,19 +147,20 @@ local function transport(oneWay)
   for _,deliver in queue do deliver() end
   table.clear(queue)
  end
- for i=0,99 do
+ local steps=math.max(100,period or 0)
+ for i=0,steps-1 do
   stream.move(m,Vector3.new(i+1,0,0))
   tick(i)
   for _,p in peers do
    local point,flag=p.client.sample(m)
    assert(flag==1)
-   if oneWay>0 and i%50==0 then
+   if period and i%period==0 then
     assert(point.X<i+1)
    else
     assert(math.abs(p.client.age-oneWay*1000)<1.01)
    end
   end
-  if oneWay>0 and i%50==1 then
+  if period and i%period==1 then
    now+=.084 -- finish the interpolation before the next delivery
    for _,p in peers do
     assert(p.client.sample(m).X==i+1)
@@ -167,55 +168,57 @@ local function transport(oneWay)
    end
   end
  end
- assert(sent==1000 and lost==(if oneWay>0 then 20 else 0) and restored==lost)
- print("PASS stream RTT ms, motion packets, lost, repaired on next change",oneWay*2000,sent,lost,restored)
+ assert(sent==steps*#peers and lost==(if period then sent/period else 0) and restored==lost)
+ print("PASS stream simulated RTT ms, motion packets, lost, repaired on next change",oneWay*2000,sent,lost,restored)
 
  -- A dropped *unchanged* first snapshot needs the periodic absolute refresh.
  remove(peers[1])
  peers[1]=connect(1)
- tick(100)
- if oneWay>0 then assert(peers[1].client.sample(m).X==0) end
- for i=101,112 do tick(i) end
- assert(peers[1].client.sample(m).X==100)
+ local function after(i) tick(steps+i) end
+ after(0)
+ if period then assert(peers[1].client.sample(m).X==0) end
+ for i=1,12 do after(i) end
+ assert(peers[1].client.sample(m).X==steps)
  local function flags(p) return select(2,p.client.sample(m)) end
  peers[1].Character.TeamId="Red"
  m.TeamId,m.ZabuzaHidden,m.RevealedTo="Blue",42,"Red"
- tick(113)
+ after(13)
  assert(flags(peers[1])==1 and flags(peers[2])==0)
  m.ZabuzaHidden,m.RevealedTo,m.BrushHidden,m.EntityKind=nil,nil,true,"Hero"
  peers[2].Character.NejiEye=true
- tick(114)
+ after(14)
  assert(flags(peers[1])==0 and flags(peers[2])==1)
  m.BrushHidden,m.ObitoRealm=nil,1
  peers[1].Character.ObitoRealm=1
- tick(115)
+ after(15)
  assert(flags(peers[1])==1 and flags(peers[2])==0)
  local target=body(10)
  target.ItachiHidden=true
  stream.aim(m,target.PrimaryPart)
  m.ObitoRealm,peers[1].Character.ObitoRealm=nil,nil
- tick(116)
+ after(16)
  assert(flags(peers[1])==1 and flags(peers[2])==1)
  target.ItachiHidden=nil
- tick(117)
+ after(17)
  assert(flags(peers[1])==2 and flags(peers[2])==2)
  stream.aim(m,nil)
  stream.move(m,Vector3.zero)
- tick(118)
+ after(18)
  for _,p in peers do assert(flags(p)==0) end
  local atStop=sent
- for i=119,132 do tick(i) end
+ for i=19,32 do after(i) end
  assert(sent==atStop,"idle body sent new motion")
  stream.move(m,Vector3.new(2,0,0))
- tick(133)
+ after(33)
  for _,p in peers do assert(flags(p)==1) end
  m.hp.Health=0
- tick(134)
+ after(34)
  for _,p in peers do assert(flags(p)==0) end
  print("PASS reconnect, stationary refresh, reveal, brush, realm, hidden aim, idle, restart and death")
 end
 transport(0)
-transport(.075)
+transport(.075,200)
+transport(.075,50)
 
 -- Time only Stream.update, with sink events. A warm run then three measured rounds.
 local function bench(viewers,creeps,clones,attacking)
@@ -226,8 +229,8 @@ local function bench(viewers,creeps,clones,attacking)
   exits+=#gone
  end,function() packets+=1 end)
  for id=1,viewers do connect(id) end
- local timings={}
  for round=0,3 do
+  local timings={}
   local actors={}
   local target=body(15)
   for i=1,creeps+clones do
@@ -244,7 +247,7 @@ local function bench(viewers,creeps,clones,attacking)
    local start=clock()
    stream.update(now)
    local ms=(clock()-start)*1000
-   if round>0 then table.insert(timings,ms) end
+   table.insert(timings,ms)
   end
   local records=attacking+clones
   assert(enters==records*viewers and exits==0)
@@ -253,13 +256,14 @@ local function bench(viewers,creeps,clones,attacking)
   assert(metrics.largest<=888)
   stream.reset()
   assert(enters==exits)
+  table.sort(timings)
+  local function q(f) return timings[math.ceil(f*#timings)] end
+  print(string.format("Stream %d peers %d minions (%d aiming) %d clones | cycle %d (0 warmup) | 150 calls ms p50/p95/p99/max %.4f %.4f %.4f %.4f | attrs/tick %.0f | motion B/peer/s %.1f | peak B %d | live %d",
+   viewers,creeps,attacking,clones,round,q(.5),q(.95),q(.99),q(1),reads/150,metrics.bytes/viewers/(150*.084),metrics.largest,enters-exits))
  end
- table.sort(timings)
- local function q(f) return timings[math.ceil(f*#timings)] end
- print(string.format("Stream %d peers %d minions (%d aiming) %d clones | 450 calls ms p50/p95/p99 %.4f %.4f %.4f | attrs/tick %.0f | motion B/peer/s %.1f | peak B %d | live %d",
-  viewers,creeps,attacking,clones,q(.5),q(.95),q(.99),reads/150,metrics.bytes/viewers/(150*.084),metrics.largest,enters-exits))
 end
 bench(1,24,30,12)
 for _,peers in {2,6,10} do bench(peers,108,30,54) end
 bench(10,108,30,0)
 for _,peers in {2,4,6,8} do bench(peers,0,30*peers,0) end
+bench(10,108,300,54)

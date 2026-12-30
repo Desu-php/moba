@@ -125,7 +125,7 @@ assert(Shop.HandleRequest(initial,1,"IronBlade",1))
 initial.Character:PivotTo({Position=64})
 initial.Character.fighter.humanoid.Health=320
 initial.session.pool.mana=100
-local cooldown = now+90
+local cooldown = now+120 -- span the second 30 s outage as well as the first
 initial.Character:SetAttribute("Ready_NejiPalm",cooldown)
 local deadline = now+60
 leave(initial,true)
@@ -171,6 +171,16 @@ assert(Teams.IsParticipant(returned) and Teams.Count()==2 and not Teams.Snapshot
 assert(Economy.GetGold(returned)==25 and not Directory.accepts(returned,1,now))
 print("PASS removing a duplicate arrival cannot evict the connected owner")
 
+leave(returned)
+now+=30
+returned=join(9)
+update(now)
+assert(Teams.IsParticipant(returned) and Teams.Count()==2 and returned:GetAttribute("TeamId")=="Blue")
+assert(not Teams.Snapshot(9) and Economy.GetGold(returned)==25 and Progression.Get(returned).Owned.IronBlade)
+assert(returned.Character.fighter.humanoid.Health==320 and returned.session.pool.mana==100)
+assert(returned.Character:GetAttribute("Ready_NejiPalm")==cooldown)
+print("PASS reconnect after 30 seconds with the original side, HP, chakra, gear and wallet")
+
 local function die(p)
 	local hp=p.Character.fighter.humanoid
 	hp.Health=0
@@ -198,3 +208,8 @@ now+=60
 local late=join(9)
 assert(late.sentBack and not Teams.IsParticipant(late) and Teams.Count()==1 and not Directory.accepts(late,1,now))
 print("PASS original respawn deadline, elapsed death timer and exact 60s cutoff")
+leave(late)
+now+=.01
+local expired=join(9)
+assert(expired.sentBack and not Teams.IsParticipant(expired) and Teams.Count()==1 and not Directory.accepts(expired,1,now))
+print("PASS replacement Player at 60.01s denied")

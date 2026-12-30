@@ -114,8 +114,9 @@ end)()
 
 local baseline=nil
 local camps, waves=services.JungleService, services.MinionSpawnerService
-for sequence=1,25 do
-	for index,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
+for sequence=1,28 do
+	local path=if sequence<=25 then {"SingleLane","SingleLane","Arena","SingleLane"} else {"Arena","Arena","SingleLane"}
+	for index,mode in path do
 		local epoch=state.roundId
 		assert(waves.HasRoom() and not waves.Step(),"old pending wave")
 		if mode=="SingleLane" then
@@ -148,4 +149,5 @@ for sequence=1,25 do
 		assert(count()==baseline,"world objects leaked")
 	end
 end
-print("PASS RoundWorld: 25 Valley/Valley/Arena/Valley sequences, 100 resets, stable object count, no listeners, poison timers or pending waves")
+assert(resets==109)
+print("PASS RoundWorld: 25 Valley/Valley/Arena/Valley + 3 Arena/Arena/Valley sequences, 109 resets, stable object count",baseline,"no listeners, poison timers or pending waves")

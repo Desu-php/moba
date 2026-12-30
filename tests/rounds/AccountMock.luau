@@ -107,12 +107,16 @@ local function storage()
 	return db
 end
 local function server(db,studio)
-	local s={messages={},events={},studio=studio}
+	local s={messages={},events={},studio=studio,members={}}
 	local players={PlayerAdded=signal(),PlayerRemoving=signal()}
-	function players:GetPlayers() return if s.user then {s.user} else {} end
+	function players:GetPlayers()
+		local list={}
+		for _,p in s.members do table.insert(list,p) end
+		return list
+	end
 	local remote={OnServerEvent=signal()}
 	function remote:FireClient(p,view)
-		assert(p==s.user)
+		assert(p==s.members[p.UserId])
 		assert(view.receipts==nil and view.pending==nil)
 		table.insert(s.messages,view)
 	end
@@ -136,12 +140,15 @@ local function server(db,studio)
 -- MODULE AccountService
 	end)()
 	s.service=service
-	function s:join()
-		self.user={UserId=17,Parent=players,GetAttribute=function(_,name) return name=="InVillage" end}
-		players.PlayerAdded.run(self.user)
+	function s:join(id)
+		local p={UserId=id or 17,Parent=players,GetAttribute=function(_,name) return name=="InVillage" end}
+		self.members[p.UserId]=p
+		if not id then self.user=p end
+		players.PlayerAdded.run(p)
 	end
 	function s:leave()
 		players.PlayerRemoving.run(self.user)
+		self.members[self.user.UserId]=nil
 		self.user.Parent=nil
 		self.user=nil
 	end
@@ -154,7 +161,7 @@ local function server(db,studio)
 		return n,payload
 	end
 	service.start(function(p,event,payload)
-		assert(p==s.user)
+		assert(p==s.members[p.UserId])
 		table.insert(s.events,{name=event,payload=payload})
 		if s.brokenObserver then error("telemetry offline") end
 	end)
@@ -426,7 +433,15 @@ do
 	local stats=s.service.metrics()
 	assert(now>=25 and now<26 and stats.failures.Shutdown==1 and stats.waiting==1 and stats.durable==0)
 	assert(not s:view().result and s:view().retrying and db.data.accountXP==400 and not db.map.data)
-	print("PASS full outage to shutdown reports unconfirmed loss risk, never pretends to save")
+	-- Simulate losing all process memory. Recovery can only use durable
+	-- bytes or a relay that actually reached the other service.
+	table.clear(jobs)
+	db.failedWrites,db.map.offline=0,false
+	local destination=server(db);drain()
+	local profile=Profile.migrate(db.data)
+	assert(profile.progress.xp==400 and profile.progress.coins==45 and profile.modes.SingleLane.games==0)
+	assert(not profile.receipts["m1/1"] and destination:event("Saved")==0)
+	print("LIMIT full outage through shutdown, no durable copy or relay, fresh server sees 400 XP, 45 tokens, 0 games")
 end
 do
 	local db=storage()
@@ -442,3 +457,77 @@ do
 	assert(db.writes==before+2 and s:view().result and db.data.progress.coins==135)
 	print("PASS 60 rapid cosmetic requests stay within 20 writes, match result bypasses edit delay")
 end
+
+-- One server, independent keys, simultaneous results and 75 or 500 ms per simulated
+-- write. Keep virtual wall time separate from machine-dependent CLI timings.
+local function settle(n, faults, delay)
+	local db=storage()
+	local data,relay,entries,latencies={},{},{},{}
+	local inflight,peak,backups=0,0,0
+	local failures=faults
+	function db:GetAsync(key,opt)
+		assert(opt.UseCache==false)
+		return data[key] or table.clone(self.data)
+	end
+	function db.map:GetAsync(key) return relay[key] end
+	function db.map:UpdateAsync(key,transform)
+		local copy=transform(relay[key])
+		if copy then
+			relay[key]=copy
+			if #copy.matches>0 then backups+=1 end
+		end
+		return copy
+	end
+	function db:UpdateAsync(key,transform)
+		self.writes+=1
+		inflight+=1
+		peak=math.max(peak,inflight)
+		task.wait(delay)
+		inflight-=1
+		if failures>0 then failures-=1;error("outage") end
+		local value,ids=transform(data[key] or table.clone(self.data))
+		assert(#ids==1 and key=="User_"..ids[1])
+		data[key]=value
+		if not value.pending then table.insert(latencies,now*1000) end
+		return value
+	end
+	math.randomseed(602)
+	local s=server(db)
+	for i=1,n do
+		local id=16+i
+		if i>1 then s:join(id) end
+		local entry=table.clone(board[1])
+		entry.userId=id
+		entries[i]=entry
+	end
+	drain()
+	folder.MatchId,folder.RoundId="m1",1
+	local function submit() s.service.finish(folder,"SingleLane","Throne",entries) end
+	print("settlement columns: players faults journaled_at_100ms peak budget relay p50_ms p95_ms max_ms writes delay_ms")
+	submit()
+	assert(s.service.metrics().waiting==n)
+	advance(.1)
+	local during=s.service.metrics()
+	assert(during.waiting==n and #latencies==0)
+	submit();drain();submit();drain()
+	local stats=s.service.metrics()
+	assert(stats.waiting==0 and stats.workers==0 and #latencies==n and db.writes==n*2+faults)
+	assert(peak<=8 and (stats.failures.Journal or 0)==faults)
+	if delay==.075 then
+		assert(not stats.failures.Budget,"brief local contention should not trigger storage retries")
+		if faults==0 then
+			assert(backups==0 and latencies[n]<=350 and during.durable==8)
+		end
+	else
+		assert(stats.failures.Budget==2 and backups==2,"slow writes must still trigger emergency relay")
+	end
+	for _,entry in entries do
+		local key="User_"..entry.userId
+		verify({data=data[key]})
+		assert(not relay[key] or #relay[key].matches==0)
+	end
+	print("PASS settlement",n,faults,during.durable,peak,stats.failures.Budget or 0,backups,
+		latencies[math.ceil(n*.5)],latencies[math.ceil(n*.95)],latencies[n],db.writes,delay*1000)
+end
+for _,n in {8,10} do settle(n,0,.075);settle(n,10,.075) end
+settle(10,0,.5)

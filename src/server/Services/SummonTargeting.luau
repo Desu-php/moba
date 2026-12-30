@@ -39,8 +39,10 @@ local function priority(t: Tactics, model: Model, kind: string, ownerDistance: n
 	if t.role=="Guard" and not danger then return nil end
 	if t.role=="Support" and not t.charged and occupied>=8 then return 420 end
 	if hero then
+		-- Guards reverse the two priorities. Equal tiers let crowding and
+		-- iteration order pull them away from the owner's attacker.
 		if t.role=="Guard" and model==t.pack.threat then return 0 end
-		if model==t.pack.focus then return 0 end
+		if model==t.pack.focus then return if t.role=="Guard" then 80 else 0 end
 		if model==t.pack.threat then return 80 end
 		return 160
 	end

@@ -340,7 +340,7 @@ local replacement=blocked:poll("capacity")
 assert(replacement.reserved and replacement.target~="small" and empty:poll("capacity").target==replacement.target)
 print("PASS newly full reserved host replaced atomically")
 
-for _,mode in {"SingleLane","Arena"} do
+local function lateRoute(mode, publication)
 	local room=village("Late")
 	local p=room:add(801)
 	local service=adapter(room)
@@ -348,9 +348,11 @@ for _,mode in {"SingleLane","Arena"} do
 	assert(p.reads==1 and not p.RejoinEnds)
 	for t=1,53 do
 		now=start+t
-		if t==3 then p.route={mode=mode,expires=start+60,nonce="one"} end
+		if t==publication then p.route={mode=mode,expires=start+60,nonce="one"} end
 		service.update(now)
-		if t>=3 then assert(p.RejoinMode==mode and p.RejoinEnds==start+60) end
+		local visible=if publication==3 then 3 else 7
+		if t>=visible then assert(p.RejoinMode==mode and p.RejoinEnds==start+60)
+		else assert(not p.RejoinEnds) end
 	end
 	assert(p.reads<=12)
 	p.unavailable=true
@@ -375,7 +377,10 @@ for _,mode in {"SingleLane","Arena"} do
 	service.update(now)
 	assert(p.reads==reads)
 end
-print("PASS delayed publication at 3s through 53s, failed click, retry, revocation and bounded polls in both modes")
+for _,mode in {"SingleLane","Arena"} do
+	for t=3,5 do lateRoute(mode,t) end
+end
+print("PASS route published at 3/4/5s, visible at 3/7/7s, failed click, retry, revocation and bounded polls in both modes")
 
 local loading=village("Loading")
 local slow=loading:add(80)

@@ -169,6 +169,73 @@ local function ticks(n)
 		flush()
 	end
 end
+local function coverScene()
+	units={}
+	scans=0
+	hits=0
+	spawn(30)
+	ticks(20)
+	assert(scans<=5,"one scan per pack")
+	local enemy1,enemy2,creep=body(0,-10,"Hero"),body(4,-3,"Hero"),body(0,-1,"Minion")
+	local ally=body(2,1,"Hero")
+	ally.ally=true
+	units={creep,enemy1,enemy2,ally}
+	damage.AttackAttempt.Event.fire(caster,enemy1)
+	damage.Applied.Event.fire(enemy2,caster,1)
+	ticks(15)
+	local assigned,guards,front=0,0,0
+	for m,r in summons.GetAll() do
+		if r.assignedTarget==enemy1 then assigned+=1 end
+		if r.role=="Guard" and r.assignedTarget==enemy2 then guards+=1 end
+		if r.front==enemy1 then front+=1 end
+	end
+	return assigned>=8 and guards==4 and front==8,enemy1,enemy2,ally
+end
+-- Optional repeated scene after tests/run-clone-navigation.ps1:
+-- luau build/clone-squad.generated.luau -a guard-stress
+if ...=="guard-stress" then
+	local misses=0
+	local started=os.clock()
+	for _=1,120 do
+		if not coverScene() then misses+=1 end
+	end
+	print("guard assignment failures",misses,"of",120,"ms",(os.clock()-started)*1000)
+	assert(misses==0,"guard priority changed between identical encounters")
+	return
+end
+do
+	-- The owner's attacker is already surrounded. A guard must still protect
+	-- the owner even if it was following the owner's unoccupied attack target.
+	local guard=body(-7.6,15.6,"Summon")
+	local focus,threat=body(0,-10,"Hero"),body(4,-3,"Hero")
+	units={focus,threat}
+	local point=caster.root.Position
+	local pack=modules.SummonTargeting.scan(caster,point,48,now)
+	pack.focus,pack.threat=focus,threat
+	local counts={[threat]=modules.CloneNavigationPolicy.FrontlineLimit,[focus]=0}
+	local profile=modules.CloneAutonomyPolicy
+	local policy={acquire=profile.AcquireRadius,pursue=profile.PursueRadius,leash=profile.OwnerLeash}
+	local function selectHero(role,previous)
+		return modules.SummonTargeting.choose(guard,guard.root.Position,previous,policy,point,counts,{
+			pack=pack,role=role,charged=false,withdrawing=false,
+		})
+	end
+	assert(selectHero("Guard",nil)==threat,"guard priority changed with crowding")
+	assert(selectHero("Guard",focus)==threat,"guard kept its previous focus")
+	assert(selectHero("Assault",nil)==focus,"assault lost owner focus")
+	threat.wall=true
+	assert(selectHero("Guard",threat)==focus,"guard tracked a blocked threat")
+	threat.wall=nil
+	threat.attributes.KakashiConcealed=true
+	assert(selectHero("Guard",threat)==focus,"guard tracked an invisible threat")
+	threat.attributes.KakashiConcealed=nil
+	assert(selectHero("Guard",focus)==threat,"guard ignored a visible attacker")
+	threat.hp.Health=0
+	assert(selectHero("Guard",threat)==focus,"guard tracked a dead threat")
+	units={}
+	guard:Destroy();focus:Destroy();threat:Destroy()
+	print("PASS guard and assault priorities, crowded target, occlusion, concealment, reveal and death")
+end
 for _,n in {3,7,30,4} do
 	for k=0,7 do
 		spawn(n)
@@ -277,26 +344,8 @@ far.wall=true
 ticks(12)
 for _,r in summons.GetAll() do assert(r.assignedTarget~=far,"do not chase a hero through a wall") end
 print("PASS Rasengan, stable contacts and occlusion")
-units={}
-scans=0
-hits=0
-spawn(30)
-ticks(20)
-assert(scans<=5,"one scan per pack")
-local enemy1,enemy2,creep=body(0,-10,"Hero"),body(4,-3,"Hero"),body(0,-1,"Minion")
-local ally=body(2,1,"Hero")
-ally.ally=true
-units={creep,enemy1,enemy2,ally}
-damage.AttackAttempt.Event.fire(caster,enemy1)
-damage.Applied.Event.fire(enemy2,caster,1)
-ticks(15)
-local assigned,guards,front=0,0,0
-for m,r in summons.GetAll() do
-	if r.assignedTarget==enemy1 then assigned+=1 end
-	if r.role=="Guard" and r.assignedTarget==enemy2 then guards+=1 end
-	if r.front==enemy1 then front+=1 end
-end
-assert(assigned>=8 and guards==4 and front==8,"focus, cover, frontline cap")
+local covered,enemy1,enemy2,ally=coverScene()
+assert(covered,"focus, cover, frontline cap")
 ticks(40)
 assert(hits>0,"engage without commands")
 enemy1.hp.Health=0

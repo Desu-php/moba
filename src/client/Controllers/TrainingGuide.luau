@@ -64,7 +64,8 @@ end
 function Guide.exitButton(parent: Instance,state: Instance): TextButton
 	local exit = button(parent,"ExitTraining","В деревню")
 	exit.Activated:Connect(function()
-		if player:GetAttribute("InVillage") or not workspace:GetAttribute("TrainingSize") then return end
+		-- The shop may have opened after the last HUD tick.
+		if player:GetAttribute("ShopOpen") or player:GetAttribute("InVillage") or not workspace:GetAttribute("TrainingSize") then return end
 		local remote = state:FindFirstChild("ArenaReturn")
 		if remote and remote:IsA("RemoteEvent") then
 			remote:FireServer("ExitTraining",state:GetAttribute("RoundId"))
@@ -187,7 +188,8 @@ function Guide.mount(state: Instance)
 		end
 		I18n.set(toggle,if action then "Пропустить" else "Обучение")
 		-- The guide renders above combat. Keep the whole arc and the cancel button reachable.
-		gui.Enabled = not player:GetAttribute("StatsOpen") and not player:GetAttribute("TouchSkillHeld") and not player:GetAttribute("MeleeAiming")
+		gui.Enabled = not player:GetAttribute("ShopOpen") and not player:GetAttribute("StatsOpen")
+			and not player:GetAttribute("TouchSkillHeld") and not player:GetAttribute("MeleeAiming")
 	end
 end
 

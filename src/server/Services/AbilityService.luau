@@ -196,13 +196,16 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local instance=character :: Instance
 	if not instance:IsA("Model") or instance~=player.Character then return result(false,"Malformed") end
 	local model=instance :: Model
+	-- Consume a valid intent before evaluating temporary target protection.
+	-- Replaying a rejection after the Arena shield expires must not start a cast.
+	if id<=session.lastId then return result(false,"Replay") end
+	session.lastId=id
 	if model:GetAttribute("Arena") and typeof(target)=="Instance" then
 		local selected = target :: Instance
 		if selected:IsA("Model") and selected~=model and ((selected:GetAttribute("ArenaShield") or 0) :: number)>now then
 			return result(false,"Target")
 		end
 	end
-	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
 	local rejection=castRejection(model,tostring(player:GetAttribute("HeroId")),Progression.Get(player),abilityId,now)
 	if rejection then return result(false,rejection) end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then

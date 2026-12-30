@@ -18,7 +18,8 @@ local function guid()
 	return string.format("%08X-DA6A-4FED-999C-13B70542FA44",serial)
 end
 local user=82345678
-local function server(data,live)
+local function server(data,live,healthy)
+	local os={clock=function() return clock end}
 	local remote={OnServerEvent=signal()}
 	local Instance={new=function(kind) assert(kind=="RemoteEvent");return remote end}
 	local script={Parent={AnalyticsCore=Core,CombatMetrics=Combat},SetAttribute=function() end}
@@ -31,12 +32,16 @@ local function server(data,live)
 		GetPlayerByUserId=function(_,id) return if id==user then player else nil end}
 	local Enum={AnalyticsCustomFieldKeys={CustomField01={Name="A"},CustomField02={Name="B"},CustomField03={Name="C"}},
 		AnalyticsEconomyFlowType={Sink=1,Source=2},AnalyticsEconomyTransactionType={Shop={Name="Shop"},Gameplay={Name="Gameplay"}}}
-	local liveCalls=0
-	local function offline() liveCalls+=1;error("no analytics") end
+	local liveCalls,ends=0,0
+	local function deliver(_,_,name)
+		liveCalls+=1
+		if name=="MatchEnd" then ends+=1 end
+		if not healthy then error("no analytics") end
+	end
 	local game={Players=players,GameId=111,PlaceId=222,PlaceVersion=77,HttpService={GenerateGUID=guid},
 		ReplicatedStorage={Shared={Config={HeroConfig={Heroes={Guy=true}}}}},
 		RunService={IsStudio=function() return not live end},
-		AnalyticsService={LogCustomEvent=offline,LogEconomyEvent=offline,LogOnboardingFunnelStepEvent=offline,LogFunnelStepEvent=offline}}
+		AnalyticsService={LogCustomEvent=deliver,LogEconomyEvent=deliver,LogOnboardingFunnelStepEvent=deliver,LogFunnelStepEvent=deliver}}
 	function game:GetService(key) assert(live or key~="AnalyticsService");return assert(self[key],key) end
 	function game:BindToClose(fn) self.close=fn end
 	local service=(function()
@@ -57,7 +62,8 @@ local function server(data,live)
 	end
 	return {api=service,event=event,client=report,count=count,p=player,close=game.close,
 		join=function() local p=table.clone(player);p.UserId+=1;players.PlayerAdded:fire(p);return p end,
-		leave=function() players.PlayerRemoving:fire(player) end,requests=function() return liveCalls end}
+		leave=function() players.PlayerRemoving:fire(player) end,requests=function() return liveCalls end,
+		completed=function() return ends end}
 end
 
 local early=server()
@@ -172,3 +178,28 @@ e.event("Battle")
 e.close()
 assert(e.requests()>=7 and e.api.inspect()==nil)
 print("PASS analytics Studio-only sink, two servers, three rounds, lesson, death, disconnect, receipt replay, API outage")
+
+-- Each mock minute has 1,000 contacts. The sink and limiter use virtual
+-- time, while the caller times the full observation path with the CLI clock.
+local function load(healthy)
+	local s=server(nil,true,healthy)
+	local elapsed={}
+	for n=1,30 do
+		local start=os.clock()
+		round(s,n,false)
+		elapsed[n]=(os.clock()-start)*1000
+	end
+	assert(s.completed()==30 and s.api.inspect()==nil)
+	local count=s.requests()
+	clock+=61
+	for _=1,10000 do s.event("ReturnAttempt") end
+	assert(s.requests()-count==140,"single-player rolling send cap")
+	clock+=60
+	s.event("ReturnAttempt")
+	assert(s.requests()-count==141,"limiter failed to reopen")
+	table.sort(elapsed)
+	print("PASS analytics load",healthy,count,s.completed(),elapsed[15],elapsed[29],elapsed[30])
+	return count
+end
+print("analytics columns: healthy attempts match_end_attempts p50_ms p95_ms max_ms")
+assert(load(true)==load(false))

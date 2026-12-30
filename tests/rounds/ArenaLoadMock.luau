@@ -74,6 +74,7 @@ local game={Players=players,ServerStorage=object("ServerStorage"),HttpService={J
 function game:GetService(name) return assert(self[name]) end
 local script={Parent={CombatMetrics=combat}}
 script.Parent.ArenaLootService=(function()
+local function typeof(value) return if objects[value] then "Instance" else type(value) end
 -- MODULE ArenaLootService
 end)()
 local Arena=(function()
@@ -133,7 +134,7 @@ local function round(epoch,size,training)
 		end
 		return assert(found,"no pickup")
 	end
-	local drop, item, victim, killer
+	local drop, item, victim, killer, owner, replacement
 	local ticks=A.Duration*8
 	local samples=table.create(ticks)
 	for tick=1,ticks do
@@ -159,6 +160,40 @@ local function round(epoch,size,training)
 			for _,m in models do m.hp.Health=50; m:SetAttribute("ArenaCombat",now+2) end
 		elseif elapsed==40.125 then
 			move(idle)
+		elseif not training and elapsed==300.125 then
+			-- All players compete for #1. Only its new owner may exchange it.
+			local legend
+			for _,node in folder:GetChildren() do
+				if L.Tier[node:GetAttribute("Item")]==5 then legend=node end
+			end
+			assert(legend)
+			replacement=legend:GetAttribute("Item")
+			owner:PivotTo(legend.Value)
+			local exchange=folder:FindFirstChild("Exchange").OnServerEvent.fire
+			exchange(owner.player,legend,item,epoch-1)
+			assert(legend.Parent==folder and owner.profile.Owned[item])
+			exchange(owner.player,legend,item,epoch)
+			exchange(owner.player,legend,item,epoch)
+			assert(not legend.Parent and owner.profile.Owned[replacement] and not owner.profile.Owned[item])
+			local old=0
+			for _,node in folder:GetChildren() do
+				if node:GetAttribute("Item")==item and node:GetAttribute("Ready")==start+36 then old+=1 end
+			end
+			assert(old==1,"exchanged artifact lost or duplicated")
+			owner:PivotTo(idle)
+		elseif not training and elapsed==302 then
+			-- A leave followed by another disconnect callback must release only
+			-- the equipped item and must not award another death.
+			for _=1,2 do Arena.leave(owner.player,idle) end
+			assert(not next(owner.profile.Owned) and not owner:GetAttribute("ArenaGearToken"))
+			players.list[uid(owner)]=nil
+			local departed=Arena.standings()[size]
+			assert(departed.id==uid(owner) and departed.departed and departed.d==0)
+		elseif not training and elapsed==332 then
+			players.list[uid(owner)]=owner.player
+			Arena.restore(owner.player,owner.profile)
+			assert(not next(owner.profile.Owned) and owner.profile.TotalDeaths==0)
+			assert(owner.profile.TotalKills==(if owner==killer then 1 else 0))
 		elseif elapsed==540 then
 			move(origin+Vector3.xAxis*(A.radius(size)*.2))
 		elseif elapsed==570 then
@@ -172,8 +207,10 @@ local function round(epoch,size,training)
 			victim=sole(function(m) return m.profile.Owned[item] end)
 			assert(not drop.Parent and victim:GetAttribute("ArenaGearToken")=="1")
 		elseif elapsed==16 then
-			local owner=sole(function(m) return m.profile.Owned[item] end)
+			owner=sole(function(m) return m.profile.Owned[item] end)
 			assert(owner~=victim and owner.profile.ReadyAt[item]==now+20)
+		elseif not training and (elapsed==302 or elapsed==332) then
+			assert(sole(function(m) return m.profile.Owned[replacement] end)~=owner)
 		elseif elapsed==40 then
 			assert(not state:GetAttribute("ScrollPosition"))
 			sole(function(m)
@@ -188,7 +225,7 @@ local function round(epoch,size,training)
 	combat.finish(epoch,1)
 	assert(totals.ZoneDamage>0)
 	if not training then
-		assert(totals.Scroll==1 and totals.Loot>=2 and totals.LootDrop==1)
+		assert(totals.Scroll==1 and totals.Loot>=4 and totals.LootDrop==3 and totals.LootSwap==1)
 		assert(totals.TierSeconds>500)
 	end
 	assert(match.winner==A.team(uid(killer)) and match.finishedAt==start+A.Duration)
@@ -202,18 +239,18 @@ local function round(epoch,size,training)
 	for _,m in models do m:Destroy() end
 	assert(count()==initial,"mock object leak")
 	table.sort(samples)
-	return samples[ticks*.5],samples[ticks*.95],samples[ticks*.99]
+	return samples[ticks*.5],samples[ticks*.95],samples[ticks*.99],samples[ticks]
 end
 local epoch=0
 for _,size in {2,4,6,8,"training"} do
 	for cycle=0,3 do
 		epoch+=1
 		local before=os.clock()
-		local p50,p95,p99=round(epoch,if size=="training" then 4 else size,size=="training")
+		local p50,p95,p99,worst=round(epoch,if size=="training" then 4 else size,size=="training")
 		local ms=(os.clock()-before)*1000
 		collectgarbage("collect")
-		print(string.format("Arena %s | cycle %d (0 warmup) | 600 simulated s | CLI %.2f ms | step p50/p95/p99 %.4f/%.4f/%.4f ms | post-GC %d KiB",
-			tostring(size),cycle,ms,p50,p95,p99,gcinfo()))
+		print(string.format("Arena %s | cycle %d (0 warmup) | 600 simulated s | CLI %.2f ms | step p50/p95/p99 %.4f/%.4f/%.4f ms | post-GC %d KiB | worst %.4f ms",
+			tostring(size),cycle,ms,p50,p95,p99,gcinfo(),worst))
 	end
 end
 print("PASS ArenaService + ArenaLootService | 20 rounds, 96000 steps, competing loot and scroll, transfer, final zone, winner and cleanup")

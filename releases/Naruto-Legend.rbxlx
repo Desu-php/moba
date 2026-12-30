@@ -51450,7 +51450,8 @@ end
 function Guide.exitButton(parent: Instance,state: Instance): TextButton
 	local exit = button(parent,"ExitTraining","В деревню")
 	exit.Activated:Connect(function()
-		if player:GetAttribute("InVillage") or not workspace:GetAttribute("TrainingSize") then return end
+		-- The shop may have opened after the last HUD tick.
+		if player:GetAttribute("ShopOpen") or player:GetAttribute("InVillage") or not workspace:GetAttribute("TrainingSize") then return end
 		local remote = state:FindFirstChild("ArenaReturn")
 		if remote and remote:IsA("RemoteEvent") then
 			remote:FireServer("ExitTraining",state:GetAttribute("RoundId"))
@@ -51573,7 +51574,8 @@ function Guide.mount(state: Instance)
 		end
 		I18n.set(toggle,if action then "Пропустить" else "Обучение")
 		-- The guide renders above combat. Keep the whole arc and the cancel button reachable.
-		gui.Enabled = not player:GetAttribute("StatsOpen") and not player:GetAttribute("TouchSkillHeld") and not player:GetAttribute("MeleeAiming")
+		gui.Enabled = not player:GetAttribute("ShopOpen") and not player:GetAttribute("StatsOpen")
+			and not player:GetAttribute("TouchSkillHeld") and not player:GetAttribute("MeleeAiming")
 	end
 end
 
@@ -76966,13 +76968,16 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local instance=character :: Instance
 	if not instance:IsA("Model") or instance~=player.Character then return result(false,"Malformed") end
 	local model=instance :: Model
+	-- Consume a valid intent before evaluating temporary target protection.
+	-- Replaying a rejection after the Arena shield expires must not start a cast.
+	if id<=session.lastId then return result(false,"Replay") end
+	session.lastId=id
 	if model:GetAttribute("Arena") and typeof(target)=="Instance" then
 		local selected = target :: Instance
 		if selected:IsA("Model") and selected~=model and ((selected:GetAttribute("ArenaShield") or 0) :: number)>now then
 			return result(false,"Target")
 		end
 	end
-	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
 	local rejection=castRejection(model,tostring(player:GetAttribute("HeroId")),Progression.Get(player),abilityId,now)
 	if rejection then return result(false,rejection) end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
@@ -77681,8 +77686,10 @@ local function priority(t: Tactics, model: Model, kind: string, ownerDistance: n
 	if t.role=="Guard" and not danger then return nil end
 	if t.role=="Support" and not t.charged and occupied>=8 then return 420 end
 	if hero then
+		-- Guards reverse the two priorities. Equal tiers let crowding and
+		-- iteration order pull them away from the owner's attacker.
 		if t.role=="Guard" and model==t.pack.threat then return 0 end
-		if model==t.pack.focus then return 0 end
+		if model==t.pack.focus then return if t.role=="Guard" then 80 else 0 end
 		if model==t.pack.threat then return 80 end
 		return 160
 	end
@@ -351995,6 +352002,7 @@ local db:DataStore?=nil
 local relay:MemoryStoreHashMap?=nil
 local studioData:{[number]:Profile.Data}={}
 local relaySeconds=6*60*60
+local maxConcurrent=8
 local requests=0
 
 local function database():DataStore
@@ -352011,10 +352019,17 @@ local function checkBudget(write:boolean)
 	end
 end
 
--- Keep burst traffic well below Roblox's queue length. Calls while busy are
--- retried by the per-user worker, never busy-polled in a callback.
+-- A 5v5 finish can briefly occupy all eight local slots despite spare API
+-- budget. Yield in the existing worker, outside UpdateAsync. If a request
+-- stalls, still hand off to the bounded retry and relay path promptly.
 local function access(write:boolean,callback:()->any):any
-	if requests>=8 then error("Budget",0) end
+	if requests>=maxConcurrent then
+		for _=1,5 do
+			task.wait(.05)
+			if requests<maxConcurrent then break end
+		end
+		if requests>=maxConcurrent then error("Budget",0) end
+	end
 	checkBudget(write)
 	requests+=1
 	local ok,data=pcall(callback)

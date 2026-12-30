@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $luau = (Resolve-Path (Join-Path $LuauDirectory 'luau.exe')).Path
 $root = Split-Path $PSScriptRoot -Parent
 $test = [IO.File]::ReadAllText((Join-Path $root 'tests/valley-combat-mock.luau'))
-foreach ($name in 'JungleConfig','StructureService','TowerDefense','TowerRewardService','MinionAIService','JungleService','GuardService','DefenseSight','FighterStateService') {
-    $folder = if ($name -eq 'JungleConfig') { 'src/shared/Config' } else { 'src/server/Services' }
+foreach ($name in 'JungleConfig','GameModeConfig','StructureService','TowerDefense','TowerRewardService','MinionAIService','MinionSpawnerService','JungleService','GuardService','DefenseSight','FighterStateService') {
+    $folder = if ($name -in 'JungleConfig','GameModeConfig') { 'src/shared/Config' } else { 'src/server/Services' }
     $module = [IO.File]::ReadAllText((Join-Path $root "$folder/$name.luau"))
     $test = $test.Replace("-- LOAD $name", $module)
 }

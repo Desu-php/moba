@@ -9,6 +9,7 @@ local db:DataStore?=nil
 local relay:MemoryStoreHashMap?=nil
 local studioData:{[number]:Profile.Data}={}
 local relaySeconds=6*60*60
+local maxConcurrent=8
 local requests=0
 
 local function database():DataStore
@@ -25,10 +26,17 @@ local function checkBudget(write:boolean)
 	end
 end
 
--- Keep burst traffic well below Roblox's queue length. Calls while busy are
--- retried by the per-user worker, never busy-polled in a callback.
+-- A 5v5 finish can briefly occupy all eight local slots despite spare API
+-- budget. Yield in the existing worker, outside UpdateAsync. If a request
+-- stalls, still hand off to the bounded retry and relay path promptly.
 local function access(write:boolean,callback:()->any):any
-	if requests>=8 then error("Budget",0) end
+	if requests>=maxConcurrent then
+		for _=1,5 do
+			task.wait(.05)
+			if requests<maxConcurrent then break end
+		end
+		if requests>=maxConcurrent then error("Budget",0) end
+	end
 	checkBudget(write)
 	requests+=1
 	local ok,data=pcall(callback)
