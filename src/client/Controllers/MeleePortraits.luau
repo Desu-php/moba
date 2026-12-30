@@ -133,17 +133,6 @@ function Portraits.mount(toggle: (Model) -> ())
 	local function paint(art: Frame, id: string)
 		art:ClearAllChildren()
 		require(script.Parent.DraftPortraits).draw(art, id)
-		for _, child in art:GetChildren() do
-			if child:IsA("ImageLabel") and not child:FindFirstChildOfClass("UICorner") then
-				View.round(child)
-			elseif child:IsA("Frame") and child.Size.X.Scale == .5 then
-				-- Draft's low-memory fallback consists of two gradient strips per row.
-				local y = child.Position.Y.Scale + child.Size.Y.Scale/2
-				local half = math.sqrt(math.max(0, y*(1-y)))
-				child.Position = UDim2.fromScale(if child.Position.X.Scale == 0 then .5-half else .5, child.Position.Y.Scale)
-				child.Size = UDim2.new(half,0,child.Size.Y.Scale,1)
-			end
-		end
 	end
 
 	local function create(index: number)

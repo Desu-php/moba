@@ -105,29 +105,36 @@ function C.Start()
  roster.Name="Roster";roster.BackgroundTransparency=1;roster.BorderSizePixel=0
  roster.Size=UDim2.fromOffset(820,310);roster.Position=UDim2.fromOffset(30,244)
  roster.ScrollingDirection=Enum.ScrollingDirection.Y;roster.ScrollBarThickness=4
- roster.ScrollBarImageColor3=muted;roster.CanvasSize=UDim2.fromOffset(0,math.ceil(#heroes/8)*154+4)
+ roster.ScrollBarImageColor3=muted
  roster.Parent=panel
  local padding=Instance.new("UIPadding");padding.PaddingLeft=UDim.new(0,4);padding.PaddingTop=UDim.new(0,4);padding.Parent=roster
  local grid=Instance.new("UIGridLayout")
- grid.CellSize=UDim2.fromOffset(94,146);grid.CellPadding=UDim2.fromOffset(8,8)
- grid.FillDirection=Enum.FillDirection.Horizontal;grid.FillDirectionMaxCells=8
+ grid.FillDirection=Enum.FillDirection.Horizontal;grid.FillDirectionMaxCells=5
  grid.SortOrder=Enum.SortOrder.LayoutOrder;grid.Parent=roster
  local cards: {{button:TextButton,stroke:UIStroke,tag:TextLabel}}={}
  for index,hero in heroes do
   local card=Instance.new("TextButton");card.Name=hero.id;card.Text="";card.AutoButtonColor=false;card.LayoutOrder=index
   card.BackgroundColor3=Color3.fromRGB(33,41,57);card.BorderSizePixel=0;card.Parent=roster
   local stroke=Instance.new("UIStroke");stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.Thickness=2;stroke.Parent=card
-  local art = frame(card,"Portrait",2,2,90,96,hero.color)
+  local art = frame(card,"Portrait",2,2,152,118,hero.color)
   art.ClipsDescendants = true
-  Portraits.draw(art,hero.id)
-  local caption=label(card,"Name",hero.name,2,99,90,44,14,hero.color)
+  -- Keep the same square face on both layouts and crop the top/bottom evenly on desktop.
+  local face = frame(art,"Face",0,-17,152,152,hero.color)
+  Portraits.draw(face,hero.id)
+  local caption=label(card,"Name",hero.name,3,120,150,26,15,hero.color)
   caption.TextXAlignment=Enum.TextXAlignment.Center
-  local tag=label(card,"Selected","",68,4,22,22,15)
-  compact(art,2,2,58,62)
-  compact(caption,1,65,60,24,13)
-  compact(tag,39,3,20,20,14)
+  caption.TextScaled=true
+  local limit=Instance.new("UITextSizeConstraint",caption);limit.MaxTextSize=15
+  local tag=label(card,"Selected","",132,4,20,20,15)
+  compact(art,2,2,58,58)
+  compact(face,0,0,58,58)
+  compact(caption,2,61,58,27,13)
+  compact(tag,44,3,15,15,12)
   local shortName = if hero.id=="Guy" then "Гай" else string.split(hero.name," ")[1]
-  table.insert(variants,function(touch:boolean) I18n.set(caption, if touch then shortName else hero.name) end)
+  table.insert(variants,function(touch:boolean)
+   limit.MaxTextSize=if touch then 13 else 15
+   I18n.set(caption, if touch then shortName else hero.name)
+  end)
   tag.TextXAlignment=Enum.TextXAlignment.Center;tag.BackgroundColor3=Color3.fromRGB(18,24,36)
   tag.TextColor3=hero.color;tag.ZIndex=5
   card.Activated:Connect(function()
@@ -166,11 +173,10 @@ function C.Start()
   panel.Size = if touch then UDim2.fromOffset(688,320) else UDim2.fromOffset(1374,690)
   for _,apply in variants do apply(touch) end
   mode.Visible, heading.Visible, phaseLabel.Visible, rosterLabel.Visible = not touch, not touch, not touch, not touch
-  grid.CellSize = if touch then UDim2.fromOffset(62,90) else UDim2.fromOffset(94,146)
+  grid.CellSize = if touch then UDim2.fromOffset(62,90) else UDim2.fromOffset(156,146)
   grid.CellPadding = if touch then UDim2.fromOffset(6,6) else UDim2.fromOffset(8,8)
-  grid.FillDirectionMaxCells = if touch then 5 else 8
   local rows = math.ceil(#heroes/grid.FillDirectionMaxCells)
-  roster.CanvasSize = UDim2.fromOffset(0,rows*(if touch then 96 else 154)+ (if touch then 0 else 4))
+  roster.CanvasSize = UDim2.fromOffset(0,rows*grid.CellSize.Y.Offset+(rows-1)*grid.CellPadding.Y.Offset+8)
   shown=0
  end
  layout()

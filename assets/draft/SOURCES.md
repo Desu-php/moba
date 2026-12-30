@@ -1,12 +1,24 @@
 # Портреты для выбора героя
 
-В `portraits.png` собраны кадрированные изображения шести героев. Размер одной ячейки 108 × 126 пикселей. Верхний ряд слева направо — Наруто, Саске, Нагато. Нижний ряд — Какаши, Обито, Мадара.
+В `portraits.png` десять крупных планов игровых моделей R15. Размер каждой ячейки 180 × 180 пикселей. Модели и палитры взяты из редактируемых сцен проекта.
 
-| Герой | Исходное изображение |
-|---|---|
-| Наруто | [Naruto-Shippuden](https://github.com/vikhyatsingh123/Naruto-Shippuden/blob/f4733131a03c03a372576bb96732ce282fce8f2f/public/images/characters/naruto-uzumaki.webp) |
-| Саске | [Naruto-Shippuden](https://github.com/vikhyatsingh123/Naruto-Shippuden/blob/f4733131a03c03a372576bb96732ce282fce8f2f/public/images/characters/sasuke-uchiha.webp) |
-| Нагато | [Naruto Wiki, копия в Naruto Matchups](https://github.com/Snickdx/naruto-matchups/blob/b50f0f6f228749309d0641151d2f6c5943cfcabc/src/img/Nagato.png) |
-| Какаши | [Naruto Wiki, копия в Naruto Matchups](https://github.com/Snickdx/naruto-matchups/blob/b50f0f6f228749309d0641151d2f6c5943cfcabc/src/img/Kakashi_Hatake.png) |
-| Обито | [Naruto Wiki, копия в Naruto Matchups](https://github.com/Snickdx/naruto-matchups/blob/b50f0f6f228749309d0641151d2f6c5943cfcabc/src/img/Obito_Uchiha.png) |
-| Мадара | [Naruto Wiki, копия в Naruto Matchups](https://github.com/Snickdx/naruto-matchups/blob/b50f0f6f228749309d0641151d2f6c5943cfcabc/src/img/Madara_Uchiha.png) |
+| Ряд | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Верхний | Наруто | Саске | Нагато | Обито | Какаши |
+| Нижний | Мадара | Гай | Неджи | Забуза | Итачи |
+
+Какаши взят из [Kakashi-R15.blend](../kakashi/model/Kakashi-R15.blend), Мадара из [Madara-R15.blend](../madara/model/Madara-R15.blend). Остальные восемь сцен лежат в [roster](../roster/). Параметры ракурса, видимые варианты глаз и цвета фона заданы в `SHOTS` в [сценарии рендера](../../scripts/build_draft_portraits.py). Выбор глаз влияет только на портрет.
+
+## Пересборка
+
+Из корня репозитория с Blender 5.2 и Node.js 24 в PATH выполните
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python scripts/build_draft_portraits.py
+node scripts/sync-map.mjs
+node --test tests/draft-portraits.test.mjs tests/anim/map.test.mjs
+```
+
+Промежуточные кадры попадают в `build/draft/`. Упаковщик формирует PNG для просмотра и два модуля для игры. `DraftPortraitPixels` содержит общий атлас, размеры и соответствие идентификаторов ячейкам. `DraftPortraitFallback` содержит уменьшенные до 36 × 36 версии тех же кадров. Клиент распаковывает их только при отказе основной текстуры.
+
+На ПК рамка показывает центральную полосу портрета. На телефоне карточка показывает весь квадрат. Проверьте, что глаза, маска или повязка читаются на обоих экранах, а метка выбора не перекрывает лицо. Для боевого табло и круглых кнопок выбора цели используется тот же атлас.
