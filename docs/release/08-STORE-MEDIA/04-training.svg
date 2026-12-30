@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <title>04 · ЗАПАСНОЙ КАДР   ·   ТРЕНИРОВКА. План съёмки</title>
+  <desc>Один на один   /   Удар по боту в тренировке Долины. Стрелки задают направление движения. Границы и подписи не входят в кадр.</desc>
+  <defs>
+    <marker id="forward" viewBox="0 0 16 16" markerWidth="5" markerHeight="5" refX="13" refY="8" orient="auto-start-reverse">
+      <path d="M1 1L15 8L1 15L4 8Z" fill="#7be3dd"/>
+    </marker>
+    <marker id="threat" viewBox="0 0 16 16" markerWidth="5" markerHeight="5" refX="13" refY="8" orient="auto-start-reverse">
+      <path d="M1 1L15 8L1 15L4 8Z" fill="#ff9677"/>
+    </marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#101d2b"/>
+  <g font-family="Arial, sans-serif" font-weight="bold">
+    <text x="95" y="69" font-size="37" letter-spacing="3" fill="#ffcf81">04  /  ЗАПАСНОЙ КАДР   ·   ТРЕНИРОВКА</text>
+    <text x="1825" y="68" text-anchor="end" font-size="30" letter-spacing="3" fill="#b0c4cd">1920 × 1080</text>
+    <rect x="192" y="108" width="1536" height="864" fill="#142434"/>
+    <path d="M640 108V972 M1280 108V972 M192 360H1728 M192 720H1728" stroke="#3b5261" stroke-dasharray="14 13" stroke-width="2"/>
+    <path d="M192 470L1728 265V700L192 905Z" fill="#304757" fill-opacity=".75"/>
+    <path d="M192 470L1728 265 M192 905L1728 700" stroke="#536877" stroke-width="5"/>
+    <text x="510" y="290" text-anchor="middle" font-size="31" letter-spacing="6" fill="#b0c4cd">ФОН БЕЗ БОЙЦОВ</text>
+    <path d="M788 555L1090 504" fill="none" stroke="#7be3dd" stroke-width="13" stroke-linecap="round" marker-end="url(#forward)"/>
+    <path d="M965 418V365M965 662V607" stroke="#ffcf81" stroke-width="8"/>
+    <text x="965" y="334" text-anchor="middle" font-size="35" fill="#ffcf81">Направление удара</text>
+    <circle cx="643" cy="578" r="113" fill="#172838" stroke="#7be3dd" stroke-width="9"/>
+    <text x="643" y="601" text-anchor="middle" font-size="67" fill="#7be3dd">1</text>
+    <text x="643" y="748" text-anchor="middle" font-size="37" fill="#f1f4f3">Игрок</text>
+    <circle cx="1243" cy="479" r="113" fill="#172838" stroke="#ff9677" stroke-width="9"/>
+    <text x="1243" y="502" text-anchor="middle" font-size="67" fill="#ff9677">2</text>
+    <text x="1243" y="649" text-anchor="middle" font-size="37" fill="#f1f4f3">Бот</text>
+    <rect x="192" y="108" width="1536" height="864" stroke="#93aab0" fill="none" stroke-width="2" stroke-dasharray="16 15"/>
+    <path d="M192 170V108H254 M1666 108H1728V170 M1728 910V972H1666 M254 972H192V910" fill="none" stroke="#ffcf81" stroke-width="6"/>
+    <text x="95" y="1040" font-size="33" fill="#cddde4">Один на один   /   Удар по боту в тренировке Долины</text>
+    <text x="1825" y="1040" text-anchor="end" font-size="29" letter-spacing="2" fill="#ffad91">СХЕМА  /  НЕ ДЛЯ ЗАГРУЗКИ</text>
+  </g>
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <title>03 · ДОЛИНА   ·   АТАКА БАШНИ. План съёмки</title>
+  <desc>Первая волна у цели   /   Два союзника, один маршрут. Стрелки задают направление движения. Границы и подписи не входят в кадр.</desc>
+  <defs>
+    <marker id="forward" viewBox="0 0 16 16" markerWidth="5" markerHeight="5" refX="13" refY="8" orient="auto-start-reverse">
+      <path d="M1 1L15 8L1 15L4 8Z" fill="#7be3dd"/>
+    </marker>
+    <marker id="threat" viewBox="0 0 16 16" markerWidth="5" markerHeight="5" refX="13" refY="8" orient="auto-start-reverse">
+      <path d="M1 1L15 8L1 15L4 8Z" fill="#ff9677"/>
+    </marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#101d2b"/>
+  <g font-family="Arial, sans-serif" font-weight="bold">
+    <text x="95" y="69" font-size="37" letter-spacing="3" fill="#ffcf81">03  /  ДОЛИНА   ·   АТАКА БАШНИ</text>
+    <text x="1825" y="68" text-anchor="end" font-size="30" letter-spacing="3" fill="#b0c4cd">1920 × 1080</text>
+    <rect x="192" y="108" width="1536" height="864" fill="#142434"/>
+    <path d="M640 108V972 M1280 108V972 M192 360H1728 M192 720H1728" stroke="#3b5261" stroke-dasharray="14 13" stroke-width="2"/>
+    <path d="M193 642L1440 110H1726V550L673 970H193Z" fill="#32475a" fill-opacity=".55"/>
+    <path d="M193 641L1440 110 M673 970L1726 550" fill="none" stroke="#536877" stroke-width="5"/>
+    <text x="496" y="227" text-anchor="middle" font-size="31" letter-spacing="5" fill="#b0c4cd">КРАЙ ЛЕСА</text>
+    <text x="1479" y="819" text-anchor="middle" font-size="31" letter-spacing="5" fill="#b0c4cd">КРАЙ ЛЕСА</text>
+    <path d="M615 526L1148 323" fill="none" stroke="#7be3dd" stroke-width="13" stroke-linecap="round" marker-end="url(#forward)"/>
+    <path d="M800 738L1230 520" fill="none" stroke="#7be3dd" stroke-width="13" stroke-linecap="round" marker-end="url(#forward)"/>
+    <g fill="#51777f" stroke="#ade9e5" stroke-width="5">
+      <circle cx="823" cy="569" r="35"/><circle cx="921" cy="584" r="35"/>
+      <circle cx="980" cy="487" r="35"/><circle cx="1075" cy="495" r="35"/>
+    </g>
+    <text x="1003" y="709" font-size="34" fill="#f1f4f3">Волна крипов</text>
+    <path d="M1348 422L1120 483" fill="none" stroke="#ff9677" stroke-dasharray="16 16" stroke-width="8"/>
+    <rect x="1298" y="229" width="175" height="247" stroke="#ff9677" stroke-width="10" fill="#172838"/>
+    <path d="M1259 248L1386 169L1513 248Z" fill="#ff9677"/>
+    <text x="1387" y="376" text-anchor="middle" font-size="70" fill="#ff9677">3</text>
+    <text x="1387" y="548" text-anchor="middle" font-size="37" fill="#f1f4f3">Башня</text>
+    <circle cx="497" cy="565" r="82" fill="#172838" stroke="#7be3dd" stroke-width="9"/>
+    <text x="497" y="588" text-anchor="middle" font-size="67" fill="#7be3dd">1</text>
+    <text x="497" y="704" text-anchor="middle" font-size="37" fill="#f1f4f3">Союзник</text>
+    <circle cx="691" cy="776" r="82" fill="#172838" stroke="#7be3dd" stroke-width="9"/>
+    <text x="691" y="799" text-anchor="middle" font-size="67" fill="#7be3dd">2</text>
+    <text x="691" y="915" text-anchor="middle" font-size="37" fill="#f1f4f3">Союзник</text>
+    <rect x="192" y="108" width="1536" height="864" stroke="#93aab0" fill="none" stroke-width="2" stroke-dasharray="16 15"/>
+    <path d="M192 170V108H254 M1666 108H1728V170 M1728 910V972H1666 M254 972H192V910" fill="none" stroke="#ffcf81" stroke-width="6"/>
+    <text x="95" y="1040" font-size="33" fill="#cddde4">Первая волна у цели   /   Два союзника, один маршрут</text>
+    <text x="1825" y="1040" text-anchor="end" font-size="29" letter-spacing="2" fill="#ffad91">СХЕМА  /  НЕ ДЛЯ ЗАГРУЗКИ</text>
+  </g>
+</svg>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>01 · Свиток ветра. Схема кадра, не для загрузки</title>
+  <desc>Технический эскиз. Ось наклонена на 29 градусов. По краям резерв в 52 пикселя.</desc>
+  <rect width="512" height="512" fill="#101d2b"/>
+  <g font-family="Arial, sans-serif" font-size="15" font-weight="bold">
+    <text x="24" y="32" fill="#fbd895" letter-spacing="2">01  /  СВИТОК</text>
+    <text x="488" y="32" text-anchor="end" fill="#b8cbd2">512 × 512</text>
+    <path d="M256 52V460M52 256H460" fill="none" stroke="#38505d" stroke-dasharray="6 5"/>
+    <rect x="52" y="52" width="408" height="408" rx="3" stroke="#77959e" fill="none" stroke-dasharray="6 5"/>
+    <path d="M52 78V52H78 M434 52H460V78 M460 434V460H434 M78 460H52V434" fill="none" stroke="#fbd895" stroke-width="3"/>
+    <g transform="translate(256 256) rotate(29)">
+      <rect x="-66" y="-134" width="132" height="268" fill="#75e9f4" fill-opacity=".18" stroke="#75e9f4" stroke-width="3"/>
+      <path d="M0 -192V192" stroke="#d6f6fb" stroke-width="2" stroke-dasharray="5 5"/>
+      <path d="M-77 -153H77V-124H-77Z M-77 124H77V153H-77Z" stroke="#c4ac98" stroke-width="3" fill="#453540"/>
+      <path d="M-70 -109H70 M-70 109H70" stroke="#fbd895" stroke-width="6"/>
+      <rect x="-72" y="-23" width="144" height="46" fill="#fbd895"/>
+    </g>
+    <path d="M149 164V112 M149 164L174 119 M149 129A35 35 0 0 1 166 133" fill="none" stroke="#eef7fa" stroke-width="2"/>
+    <text x="145" y="102" fill="#eef7fa">29°</text>
+    <text x="256" y="494" font-size="14" text-anchor="middle" letter-spacing="2" fill="#ffad91">СХЕМА  /  НЕ ДЛЯ ЗАГРУЗКИ</text>
+  </g>
+</svg>
