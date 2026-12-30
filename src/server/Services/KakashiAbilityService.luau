@@ -7,6 +7,7 @@ local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.
 local Shared = game.ReplicatedStorage.Shared
 local Reach = require(Shared.Combat.AbilityReach)
 local D = require(Shared.Abilities.KakashiDefinitions)
+local ChidoriTiming = require(Shared.Abilities.ChidoriTiming)
 local Kit = require(Shared.Abilities.SimpleAbilityKit)
 local Units = require(Shared.Abilities.WorldUnits)
 local Damage = require(script.Parent.DamageService)
@@ -395,7 +396,8 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		source:SetAttribute("Ready_KakashiPakkun",if noCD then now else now+Arena.cooldown(source,60))
 	end
 	if id=="KakashiRescue" or id=="KakashiShelter" then source:SetAttribute("Ready_KakashiRescue",ready);source:SetAttribute("Ready_KakashiShelter",ready) end
-	Fighters.LockCast(fighter,now+(if id=="KakashiRaikiri" then .8 elseif id=="KakashiKamui" then 1.5 elseif id=="KakashiRaiden" then Raiden.duration else .25))
+	local lockUntil=now+(if id=="KakashiRaikiri" then ChidoriTiming.Charge elseif id=="KakashiKamui" then 1.5 elseif id=="KakashiRaiden" then Raiden.duration else .25)
+	Fighters.LockCast(fighter,lockUntil)
 	if id=="KakashiKamui" then
 		local errorRadius=Units.toStuds(math.max(0,400-stats.Agility-100*session.pool.mana/math.max(1,session.pool.maximum)))
 		local angle=math.random()*2*math.pi
@@ -403,7 +405,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	end
 	if id=="KakashiRaikiri" then
   source:SetAttribute("KakashiGestureAt",nil)
-  source:SetAttribute("RaikiriReadyAt",now+.8)
+  source:SetAttribute("RaikiriReadyAt",lockUntil)
  else
   source:SetAttribute("KakashiGesture",id)
   source:SetAttribute("KakashiFocus",point)

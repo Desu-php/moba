@@ -26,6 +26,7 @@ test('pack then unpack keeps frames', () => {
 const CONTINUES = {
   NejiPalm: [false, true], NejiTwin: [false, true], NejiSpin: [false, true],
   NejiGuard: [false, true], Neji64: [true, true], Neji128: [true, true],
+  RaikiriCharge: [false, true], RaikiriCarry: [true, true], RaikiriDrive: [true, true],
   RaikiriHold: [true, true], RaikiriStrike: [true, false], KakashiDive: [false, true], KakashiEmerge: [true, false],
   // Naruto: charges end posed, strikes start posed, loops and carries are posed throughout.
   RasenganPrepare: [false, true], OdamaPrepare: [false, true], RasenshurikenPrepare: [false, true], RasenRenPrepare: [false, true],
@@ -48,9 +49,25 @@ test('shipped banks are neutral at ends', () => {
         })
 })
 
-test('the Raikiri charge loops without a jump', () => {
-  const take = unpack(readFileSync('src/client/Controllers/CastClips/Kakashi.luau', 'utf8')).takes.find(t => t.name === 'RaikiriHold')
-  assert.deepEqual(take.frames[0], take.frames.at(-1))
+test('Chidori and Raikiri charge once, loop and reach full extension on contact', () => {
+  const {takes} = unpack(readFileSync('src/client/Controllers/CastClips/Kakashi.luau', 'utf8'))
+  const {RaikiriCharge: charge, RaikiriHold: hold, RaikiriCarry: run, RaikiriDrive: drive, RaikiriStrike: hit} =
+    Object.fromEntries(takes.map(t => [t.name, t]))
+  assert.equal(charge.frames.length, 1 + .8 * 30)
+  assert.ok(charge.rootY[15] < -.3, 'sink into the charge')
+  for (const [a, b] of [[charge, hold], [hold, hold], [run, run], [hold, drive], [drive, hit]]) {
+    assert.deepEqual(a.frames.at(-1), b.frames[0], a.name + ' to ' + b.name)
+    assert.equal(a.rootY.at(-1), b.rootY[0])
+  }
+  // Right hand in the source take, left hand after reflection for Sasuke.
+  const arm = JOINTS.indexOf('RightShoulder')
+  const free = JOINTS.indexOf('LeftShoulder')
+  assert.ok(charge.frames[15][arm][1][0] > .65 && charge.frames[15][free][1][0] < -.5, 'arms converge')
+  for (const frame of run.frames) assert.ok(frame[arm][1][2] < -.4 && frame[free][1][2] > .4, 'trail the loaded arm')
+  for (const frame of hit.frames.slice(0, 7)) {
+    assert.ok(frame[arm][1][2] > .85, 'no second windup after the hit')
+    assert.ok(frame[JOINTS.indexOf('RightElbow')][1][1] > .98)
+  }
 })
 
 test('looped takes return to their first frame', () => {

@@ -12,6 +12,7 @@ local Balance=require(Shared.Config.BalanceConfig)
 local SimpleKit=require(Shared.Abilities.SimpleAbilityKit)
 local ValleyGround=require(script.Parent.ValleyGround)
 local D=require(Shared.Abilities.SasukeDefinitions)
+local ChidoriTiming=require(Shared.Abilities.ChidoriTiming)
 local FireRules=require(Shared.Abilities.SasukeFireRules)
 local Presentation=require(Shared.Abilities.SasukePresentation)
 local Fire=require(script.Parent.SasukeFireService)
@@ -173,9 +174,13 @@ end
 local function later(s:any,delay:number,callback:()->())
  local model=s.model;task.delay(delay,function() if s.model==model and valid(s) then callback() end end)
 end
-local function charge(s:any,id:string,now:number)
- s.held=true;s.variant=id;s.readyAt=now+.8;s.heldUntil=now+15
- emit(s,"Charge",s.model:GetPivot().Position,1,.8);publish(s)
+local function charge(s:any,id:string,now:number,f:Fighters.Fighter)
+ s.held=true;s.variant=id;s.readyAt=now+ChidoriTiming.Charge;s.heldUntil=now+15
+ if id=="Chidori" then
+  s.pendingUntil=s.readyAt
+  Fighters.LockCast(f,s.readyAt)
+ end
+ emit(s,"Charge",s.model:GetPivot().Position,1,ChidoriTiming.Charge)
 end
 local function projectile(s:any,id:string,point:Vector3,speed:number,radius:number,amount:number,burn:number?,stun:number?,origin:Vector3?)
  local r=root(s.model);if not r then return end
@@ -274,7 +279,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  elseif id=="CompleteSusanoo" then
   s.pendingUntil=now+3;emit(s,"Transform",r.Position,7,3)
   s.technique={id=id,readyAt=now+3,life=s.model:GetAttribute("LifeId"),round=s.model:GetAttribute("RoundId")};Fighters.LockCast(f,s.pendingUntil)
- elseif id=="Chidori" or id=="SusanooChidori" then charge(s,id,now)
+ elseif id=="Chidori" or id=="SusanooChidori" then charge(s,id,now,f)
  elseif id=="OnyxChidori" or id=="AmaterasuChidori" then s.variant=id
  elseif id=="ChidoriKatana" then s.katanaUntil=now+20;s.model:SetAttribute("SasukeKatanaUntil",s.katanaUntil);Stats.RecalculateStats(player);emit(s,"Katana",r.Position,1,20)
  elseif id=="ChidoriNagashi" then

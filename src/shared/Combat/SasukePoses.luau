@@ -10,6 +10,7 @@ local P={}
 local mapping:{[string]:string}={Torso="Waist",Head="Neck",["Right Arm"]="RightShoulder",["Left Arm"]="LeftShoulder"}
 type Pose = {[string]:{number}}
 local function sample(model:Model,key:string,now:number,progress:number,base:Pose,held:boolean,ready:number,attackSerial:number?,contact:number?):Pose
+ if key=="Stun" then return base end
  if string.sub(key,1,11)=="SasukeCast:" then return Casts.sample(string.sub(key,12),progress,base) end
  if key=="ChidoriImpact" then return Attacks.sample("Impact",progress,1,.35) end
  if string.find(key,"Punch") then
@@ -43,22 +44,4 @@ function P.sample(model:Model,key:string,now:number,progress:number,base:Pose,se
  return sample(model,key,now,progress,base,model:GetAttribute("ChidoriHeld")==true,(model:GetAttribute("ChidoriReadyAt") or 0) :: number,serial,contact)
 end
 
-local function mirror(pose:Pose):Pose
- local result:Pose={}
- for joint,v in pose do
-  local opposite=joint
-  if joint:sub(1,4)=="Left" then opposite="Right"..joint:sub(5)
-  elseif joint:sub(1,5)=="Right" then opposite="Left"..joint:sub(6) end
-  result[opposite]={v[1],-v[2],-v[3],v[4]}
- end
- return result
-end
-
-function P.kakashi(model:Model,key:string,now:number,progress:number,base:Pose,contact:number?):Pose
- if key~="Idle" and key~="Run" and key~="ChidoriImpact" and not string.find(key,"Punch") then return base end
- local ready=(model:GetAttribute("RaikiriReadyAt") or 0) :: number
- local held=ready>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now
- if not held and key~="ChidoriImpact" then return base end
- return mirror(sample(model,key,now,progress,mirror(base),held,ready,nil,contact))
-end
 return P

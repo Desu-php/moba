@@ -161,7 +161,7 @@
 | OrangeNinja | [Расенсюрикен через клона](OrangeNinja/CloneShuriken.md) | нет анимации | на проверке |
 | OrangeNinja | [Совместный залп Курамы](OrangeNinja/KuramaCloneCombo.md) | нет анимации | на проверке |
 | OrangeNinja | [Гамакичи](OrangeNinja/Gamakichi.md) | готова | не начата |
-| Sasuke | [Чидори](Sasuke/Chidori.md) | готова | не начата |
+| Sasuke | [Чидори](Sasuke/Chidori.md) | готова | готова |
 | Sasuke | [Чидори Сенбон](Sasuke/ChidoriSenbon.md) | готова | не начата |
 | Sasuke | [Чидори Эйсо](Sasuke/ChidoriEiso.md) | готова | не начата |
 | Sasuke | [Чидори Нагаши](Sasuke/ChidoriNagashi.md) | готова | готова |

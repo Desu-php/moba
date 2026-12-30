@@ -1,5 +1,6 @@
 # Kakashi ability poses. See ../build.py for the format.
 # Four beats: prepare, fast release, readable hold, soft recovery.
+from body import body, L, R
 
 
 def both(joint, x, y=0, z=0):
@@ -77,13 +78,33 @@ LOW = legs((45, -72, 27, 10), (-6, -46, 52, 14))
 LUNGE = legs((58, -68, 10, 8), (-34, -20, 40, 10))
 
 
-def raikiri_hold(breath):
-    """Charging hand held low beside the hip, the other one gripping its forearm."""
+def raiden_brace(breath):
+    """Paired lightning cable windup."""
     return pose((-30 + breath, -22, 0), (22, 18, 0), -.46, a=arms((16 + breath, 20), 12, (42, -40), 62), l=LOW)
 
 
-RAIKIRI_BACK = pose((-24, -38, 0), (16, 32, 0), -.4, a=arms((-48, 24), 42, (58, -12), 40), l=LOW)
-RAIKIRI_HIT = pose((-26, 30, 0), (18, -24, 0), -.55, a=arms((94, -4), 4, (-42, 18), 24), l=LUNGE)
+# The client reflects the whole take for Sasuke. The free palm crosses to
+# the wrist during the charge, then releases it as the elbow pulls back.
+GATHER = body(20, 17, -5, -2, -8) | R(79, -42, 13, -16, 11) | L(72, -41, 47, -8, 32)
+BRACE = body(35, 35, -15, -4, -9) | R(63, -47, 10, -18, 9) | L(85, -45, 41, -9, 38)
+PRESS = body(39, 40, -16, -5, -4) | R(60, -48, 8, -14, 9) | L(80, -45, 40, -8, 38)
+
+
+def raikiri_hold(breath):
+    """Low loaded palm clear of the thigh, lead forearm raised for balance."""
+    return (body(27 + breath * .5, 24 + breath, -24, -4, 4)
+            | R(24 - breath, 11, 13, -12, 4) | L(25 + breath, -8, 85, -6, 22))
+
+
+def raikiri_carry(step):
+    """Only the upper body is sampled over the shared running stride."""
+    return (body(0, 36 + step, -30 + 2 * step, -3, 7)
+            | R(-34 + step * 3, 17, 14, -8, 2) | L(45 - step * 8, -6, 88 + step * 6, -5, 16))
+
+
+RAIKIRI_BACK = body(34, 32, -38, -4, 6) | R(-30, 15, 21, -10, 2) | L(50, -8, 75, -6, 18)
+RAIKIRI_HIT = body(31, 24, 30, 3, 5) | R(109, -5, 4, 0, 12) | L(-36, 20, 28, -6)
+FOLLOW = body(33, 28, 32, 4, 6) | R(111, -5, 6, -2, 12) | L(-42, 18, 26, -6)
 WOLF_BACK = pose((-6, -26, 0), (4, 20, 0), -.2, a=arms((20, 8), 105, (48, -30), 55),
                  l=legs((22, -32, 10, 8), (-8, -22, 30, 10)))
 WOLF_THROW = pose((-22, 18, 0), (14, -14, 0), -.42, a=arms((78, -6), 8, (40, -36), 62),
@@ -127,11 +148,14 @@ def kamui(breath):
 
 
 TAKES = {
-    'RaikiriHold': (1.0, [(0, raikiri_hold(0)), (.25, raikiri_hold(2.5)), (.5, raikiri_hold(-1)),
-                          (.75, raikiri_hold(2)), (1.0, raikiri_hold(0))]),
-    'RaikiriStrike': (.52, [(0, RAIKIRI_BACK), (.09, RAIKIRI_HIT), (.34, RAIKIRI_HIT), (.52, {})]),
+    'RaikiriCharge': (.8, [(0, {}), (.16, GATHER), (.33, BRACE), (.57, PRESS), (.8, raikiri_hold(0))]),
+    'RaikiriHold': (1.0, [(0, raikiri_hold(0)), (.4, raikiri_hold(2)), (.8, raikiri_hold(-1)), (1.0, raikiri_hold(0))]),
+    'RaikiriCarry': (1.0, [(0, raikiri_carry(0)), (.25, raikiri_carry(1)), (.75, raikiri_carry(-1)), (1.0, raikiri_carry(0))]),
+    # Drive ends at the server's melee contact. The impact starts there, without a second windup.
+    'RaikiriDrive': (.3, [(0, raikiri_hold(0)), (.1, RAIKIRI_BACK), (.3, RAIKIRI_HIT)]),
+    'RaikiriStrike': (.52, [(0, RAIKIRI_HIT), (.1, FOLLOW), (.22, RAIKIRI_HIT), (.52, {})]),
     'KakashiWolf': (.76, [(0, {}), (.09, SEAL), (.2, WOLF_BACK), (.3, WOLF_THROW), (.52, WOLF_THROW), (.76, {})]),
-    'KakashiRaiden': (3.0, [(0, {}), (.16, SEAL), (.34, raikiri_hold(0)), (.48, raikiri_hold(3))]
+    'KakashiRaiden': (3.0, [(0, {}), (.16, SEAL), (.34, raiden_brace(0)), (.48, raiden_brace(3))]
                       + [(round(.62 + n * .18, 2), raiden_run(n % 2 == 0, .06 if n % 2 else 0)) for n in range(12)]
                       + [(3.0, {})]),
     'KakashiKunai': (.46, [(0, {}), (.11, KUNAI_BACK), (.19, KUNAI_THROW), (.3, KUNAI_THROW), (.46, {})]),

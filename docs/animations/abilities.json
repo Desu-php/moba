@@ -679,23 +679,26 @@
   "id": "KakashiRaikiri",
   "name": "Райкири",
   "slot": "1 → Q",
-  "poseSource": "SasukePoses (зеркально)",
-  "fxSource": "StormLightning, KakashiVisuals",
+  "poseSource": "CastMotion → Kakashi",
+  "fxSource": "StormLightning, SasukeVFXController",
   "take": "RaikiriStrike",
   "element": "молния",
   "anim": "готова",
   "fx": "готова",
   "duration": 0.52,
-  "release": 0.09,
-  "layers": "дуги и капли молнии вокруг заряженной руки; удар — ветвистая вспышка",
+  "release": "при контакте",
+  "layers": "Молния следует за ладонью. При попадании вспышка появляется на цели.",
   "motion": {
-   "prepare": "заряд: низкая стойка, рука у бедра, вторая держит предплечье (петля RaikiriHold)",
-   "release": "выпад с ударом ладонью вперёд",
-   "hold": "до 0,34 с",
-   "recover": "возврат к 0,52 с"
+   "prepare": "На 0,8 с Какаши останавливается, сгибает колени и левой ладонью поддерживает правое запястье.",
+   "release": "Разворот корпуса и выпад заканчиваются в момент серверного попадания. При промахе заряд сохраняется.",
+   "hold": "После зарядки рука опускается к бедру. На бегу она уходит назад, свободная рука выходит вперёд. Ноги сохраняют общий шаг.",
+   "recover": "После попадания рука остаётся вытянутой до 0,22 с. К 0,52 с герой возвращается в стойку или продолжает бег."
   },
   "images": [
+   "RaikiriCharge.png",
    "RaikiriHold.png",
+   "RaikiriCarry.png",
+   "RaikiriDrive.png",
    "RaikiriStrike.png"
   ]
  },
@@ -3207,23 +3210,30 @@
   "hero": "Sasuke",
   "id": "Chidori",
   "name": "Чидори",
-  "slot": null,
+  "slot": "1 → Q",
   "poseSource": "CastMotion → Kakashi",
-  "fxSource": "SasukeLightningController",
+  "fxSource": "StormLightning, SasukeVFXController",
   "take": "RaikiriStrike",
   "element": "молния",
   "anim": "готова",
-  "fx": "не начата",
+  "fx": "готова",
   "motion": {
-   "prepare": "Удерживать заряд в левой руке",
-   "release": "Зеркально повторить выпад Райкири",
-   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
-   "recover": "Вернуться к стойке или продолжить общий шаг"
+   "prepare": "На 0,8 с Саске останавливается, сгибает колени и правой ладонью поддерживает левое запястье. Катана остаётся за поясом.",
+   "release": "Разворот корпуса и выпад заканчиваются в момент серверного попадания. При промахе заряд сохраняется.",
+   "hold": "После зарядки рука опускается к бедру. На бегу она уходит назад, свободная рука выходит вперёд. Ноги сохраняют общий шаг.",
+   "recover": "После попадания рука остаётся вытянутой до 0,22 с. К 0,52 с герой возвращается в стойку или продолжает бег."
   },
   "images": [
+   "Chidori-Studio.jpg",
+   "../Kakashi/RaikiriCharge.png",
    "../Kakashi/RaikiriHold.png",
+   "../Kakashi/RaikiriCarry.png",
+   "../Kakashi/RaikiriDrive.png",
    "../Kakashi/RaikiriStrike.png"
-  ]
+  ],
+  "duration": 0.52,
+  "release": "при контакте",
+  "layers": "Молния следует за ладонью. При попадании вспышка появляется на цели."
  },
  {
   "hero": "Sasuke",

@@ -805,7 +805,14 @@ function Controller.GetFormStatus(): string
   return ("Врата %s · %d с"):format(Guy.Gates[gate],math.max(0,math.ceil(left)))
  end
  if model:GetAttribute("HeroId")=="Madara" or model:GetAttribute("HeroId")=="Nagato" or model:GetAttribute("HeroId")=="Obito" then return "" end
- if model:GetAttribute("HeroId")=="Sasuke" then return if ((model:GetAttribute("SasukeFireUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Огненная техника • стоите на месте, кнопка техники — отмена" elseif ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Управление Аматерасу • E и новая цель" elseif model:GetAttribute("ChidoriHeld")==true then "Чидори в руке • первое попадание ЛКМ расходует заряд" else "" end
+ if model:GetAttribute("HeroId")=="Sasuke" then
+  local now=workspace:GetServerTimeNow()
+  if ((model:GetAttribute("SasukeFireUntil") or 0) :: number)>now then return "Огненная техника • стоите на месте, кнопка техники — отмена" end
+  if ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>now then return "Управление Аматерасу • E и новая цель" end
+  if model:GetAttribute("ChidoriHeld")~=true then return "" end
+  if ((model:GetAttribute("ChidoriReadyAt") or 0) :: number)>now then return "Чидори формируется" end
+  return "Чидори в руке • первое попадание ЛКМ расходует заряд"
+ end
  local chakra=model:GetAttribute("KuramaChakra"); if typeof(chakra)~="number" then return "" end
  local now=workspace:GetServerTimeNow()
  local layers={}

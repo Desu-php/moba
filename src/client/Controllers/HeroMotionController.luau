@@ -10,7 +10,8 @@ local CastMotion=require(script.Parent.CastMotion)
 local KakashiCasts=require(Shared.Combat.KakashiCastPoses)
 local MadaraMotion = require(script.Parent.MadaraMotion)
 local MadaraCasts = require(Shared.Combat.MadaraCastPoses)
-local ChidoriPoses = require(Shared.Combat.SasukePoses)
+local SasukePoses = require(Shared.Combat.SasukePoses)
+local ChidoriTiming = require(Shared.Abilities.ChidoriTiming)
 local Poses = require(Shared.Combat.HeroPoses)
 local Windup = require(Shared.Config.MinionConfig).Windup
 local Guard = require(script.Parent.GuardCostume)
@@ -88,7 +89,18 @@ local function swingDuration(model: Model): number
 	return (model:GetAttribute("SummonSwingDuration") or 0) :: number
 end
 -- Both a hero and a copy keep their feet planted through recovery.
-local function active(rig: Rig, now: number, hero: string?): (string, number, number, ...boolean)
+-- A pending charge is visible immediately. ReadyAt alone can outlive a consumed charge.
+local function lightningReady(model: Model, hero: string?, now: number): number?
+	if hero == "Sasuke" and model:GetAttribute("ChidoriHeld") and model:GetAttribute("ChidoriVariant") == "Chidori" then
+		return model:GetAttribute("ChidoriReadyAt") :: number?
+	elseif hero == "Kakashi" then
+		local ready = (model:GetAttribute("RaikiriReadyAt") or 0) :: number
+		if ready > now or ((model:GetAttribute("RaikiriUntil") or 0) :: number) > now then return ready end
+	end
+	return nil
+end
+
+local function active(rig: Rig, now: number, hero: string?, chargeReady: number?): (string, number, number, ...boolean)
 	local model = rig.model
 	if rig.guard then
 		if model:GetAttribute("CombatState") == "Stunned" then return "Stun", now, 1 end
@@ -151,11 +163,17 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 		end
 		return "Stun", now, 1
 	end
- local chidoriAt=model:GetAttribute(if model:GetAttribute("HeroId")=="Kakashi" then "RaikiriImpactAt" else "ChidoriImpactAt")
- if typeof(chidoriAt)=="number" and now>=chidoriAt and now<chidoriAt+.52 then
-  local nextCast = model:GetAttribute(if hero=="Kakashi" then "KakashiGestureAt" else "SasukeCastPoseAt")
-  if typeof(nextCast)~="number" or nextCast<=chidoriAt then return "ChidoriImpact",chidoriAt,.52 end
- end
+	-- Take priority over the tail of a previous melee swing and its local prediction.
+	if chargeReady and now < chargeReady then
+		return "RaikiriCharge", chargeReady - ChidoriTiming.Charge, ChidoriTiming.Charge
+	end
+	if hero == "Sasuke" or hero == "Kakashi" then
+		local lightningImpact = model:GetAttribute(if hero == "Kakashi" then "RaikiriImpactAt" else "ChidoriImpactAt")
+		if typeof(lightningImpact) == "number" and now >= lightningImpact and now < lightningImpact + ChidoriTiming.Impact then
+			local nextCast = model:GetAttribute(if hero == "Kakashi" then "KakashiGestureAt" else "SasukeCastPoseAt")
+			if typeof(nextCast) ~= "number" or nextCast <= lightningImpact then return "ChidoriImpact", lightningImpact, ChidoriTiming.Impact end
+		end
+	end
 	local ability = model:GetAttribute("AbilityId")
 	if typeof(ability) == "string" and ability ~= "" then
 		local at = model:GetAttribute("AbilityStartedAt"); local ends = model:GetAttribute("AbilityEndsAt")
@@ -358,7 +376,10 @@ function Motion.Start()
 				continue
 			end
 			local hero = if rig.wood then "Madara" else model:GetAttribute("HeroId") :: string?
-			local key, at, duration, planted = active(rig, now, hero)
+			local chargeReady = lightningReady(model, hero, now)
+			local key, at, duration, planted = active(rig, now, hero, chargeReady)
+			local lightning = (key == "ChidoriImpact" and (hero == "Kakashi" or model:GetAttribute("ChidoriVariant") == "Chidori"))
+				or (chargeReady ~= nil and (key == "RaikiriCharge" or key == "Idle" or key == "Run" or key:find("Punch") ~= nil))
 			if rig.weapon then
 				local elapsed = now - at - Guard.throwAt
 				local aim = if key == "GuardThrow" and elapsed >= 0 then model:GetAttribute("GuardAim") else nil
@@ -369,11 +390,11 @@ function Motion.Start()
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
 			local summonEnd = (model:GetAttribute("SummonGestureUntil") or 0) :: number
 			local summoning = now < summonEnd and key ~= "Stun"
-			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
+			local kakashiAction = hero == "Kakashi" and KakashiCasts.duration[key] ~= nil
 			local linked = GuyMotion.victim(model,now)
 			local published = key ~= "Run" and key ~= "Idle" and not linked and hero ~= "Obito" and hero ~= "Madara"
 				and hero ~= "Itachi" and hero ~= "Zabuza" and hero ~= "Neji" and hero ~= "Guy"
-				and not kakashiAction and not summoning and not holding and not (hero and CastMotion.has(hero, key)) and hasPublished(rig, key, at, duration)
+				and not lightning and not kakashiAction and not summoning and not holding and not (hero and CastMotion.has(hero, key)) and hasPublished(rig, key, at, duration)
 			rig.key = key
 			local turn = if planted then swingTurn(rig, now, at, duration) else nil
 			if published then
@@ -411,7 +432,7 @@ function Motion.Start()
 					local hit = if predicted and intent then intent.hitAt else model:GetAttribute("CombatAttackHitAt")
 					local point = if typeof(hit) == "number" and hit > at and hit < at + duration then (hit-at)/duration else .36
 					serial, contact = numberInSeries, point
-					if not kakashiAction then
+					if not lightning and not kakashiAction then
 						strike, kicking = Poses.melee(tostring(hero), numberInSeries, progress, point)
 					end
 				end
@@ -422,14 +443,11 @@ function Motion.Start()
 			if hero=="Madara" then pose=MadaraCasts.apply(key, progress, pose) end
 			local obitoFire = hero=="Obito" and (key=="CastFire" or key=="CastRanbu" or key=="CastFireWard")
 			if obitoFire then pose=SharedCasts.sample(key,progress,pose) end
-			local basicChidori = hero == "Sasuke" and model:GetAttribute("ChidoriVariant") == "Chidori"
-				and (key == "ChidoriImpact" or ((key == "Idle" or key == "Run") and model:GetAttribute("ChidoriHeld") == true))
-			if hero=="Sasuke" and not basicChidori and not CastMotion.has(hero, key) then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
-			elseif kakashiAction then
-				if not KakashiCasts.duration[key] then pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
+			if hero == "Sasuke" and not lightning and not CastMotion.has(hero, key) then
+				pose = SasukePoses.sample(model, key, now, progress, pose, serial, contact)
 			end
 			-- Velocity may still reflect the previous run when prediction starts.
-			local stepping = key == "Run" or (not planted and key ~= "Idle" and key ~= "Stun" and
+			local stepping = key == "Run" or (not planted and key ~= "RaikiriCharge" and key ~= "Idle" and key ~= "Stun" and
 				(model:GetAttribute("SummonMoving") == true or (rig.humanoid.WalkSpeed > 0 and moving(rig))))
 			local clipPose: {[string]: CFrame}? = nil
 			local weight = 1
@@ -451,19 +469,16 @@ function Motion.Start()
 				-- Bring the fan up quickly even for a long barrier.
 				phase = math.min(1, (now-at)/.2)*.1 + .9*math.max(0,now-at-.2)/math.max(.01,duration-.2)
 			end
-			local castPose = if castHero then CastMotion.sample(castHero, castKey, phase) else nil
-			if basicChidori and not castPose then
-				local impactCast = key == "ChidoriImpact"
-				castPose = CastMotion.chidori(impactCast, if impactCast then progress else now % 1)
-			end
-			-- A charged Raikiri is carried on the Idle and Run keys, so it has its own looping take.
-			if not castPose and hero == "Kakashi" and (key == "Idle" or key == "Run") and kakashiAction then
-				castPose = CastMotion.sample(hero, "RaikiriHold", now % 1)
+			local castPose: {[string]: CFrame}? = nil
+			if lightning and hero and not summoning then
+				castPose = CastMotion.chidori(hero, key, progress, now - (chargeReady or at), contact)
+			elseif castHero then
+				castPose = CastMotion.sample(castHero, castKey, phase)
 			end
 			if castPose then
 				clipPose = castPose
 				-- Kakashi keeps turning toward the point the cast was aimed at.
-				local focus = if hero == "Kakashi" then model:GetAttribute("KakashiFocus") else nil
+				local focus = if kakashiAction then model:GetAttribute("KakashiFocus") else nil
 				local dir = if typeof(focus) == "Vector3" then rig.root.CFrame:PointToObjectSpace(focus) else Vector3.zero
 				if dir.Magnitude > 1 and castPose.Waist and castPose.Neck then
 					local yaw = math.clamp(math.atan2(-dir.X, -dir.Z), -1.25, 1.25)
@@ -516,7 +531,9 @@ function Motion.Start()
 			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local strideAlpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
 			local alpha = strideAlpha
-			if castPose and (summoning or hero=="Obito" or hero=="Nagato" or hero=="Madara") then
+			if lightning and not summoning and key ~= "Idle" and key ~= "Run" then
+				alpha = if key == "ChidoriImpact" then 1 else math.clamp((now-at)/.07,alpha,1)
+			elseif castPose and (summoning or hero=="Obito" or hero=="Nagato" or hero=="Madara") then
 				alpha=math.clamp(phase*8,alpha,1)
 			elseif clipPose and hero=="Sasuke" and (key~="Run" and key~="Idle") then alpha=math.clamp((now-at)/.07,alpha,1)
 			elseif clipPose and hero=="Zabuza" then alpha=1-math.exp(-(if contact then 60 else 29)*dt)

@@ -209,7 +209,7 @@ function V.Start()
     local phase=(now-attackAt)/math.max(.001,ends-attackAt)
     sword.trail.Enabled=not casting and not concealed and not active and ((model:GetAttribute("SusanooForm") or 0) :: number)<3 and phase>.12 and phase<.7 and now<ends
    end
-   Avatar.sheathe(model,casting)
+   Avatar.sheathe(model,casting or (active and basicLightning))
   end
   for model,f in held do if not models[model] or (model:GetAttribute("HeroId")~="Sasuke" and model:GetAttribute("HeroId")~="Kakashi") then f:Destroy();held[model]=nil end end
   for model,sprite in stormHeld do

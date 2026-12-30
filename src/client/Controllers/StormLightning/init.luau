@@ -1,6 +1,7 @@
 --!strict
 -- The atlas is baked from Raikiri-FX.blend. Tiles 0–7 charge, 8–23 loop, 24–31 strike.
 local Run = game:GetService("RunService")
+local Timing = require(game:GetService("ReplicatedStorage").Shared.Abilities.ChidoriTiming)
 local Atlas = require(script.Parent.EffectAtlas)
 local sprites = Atlas.new(script, 32)
 local TILE = 128
@@ -55,7 +56,7 @@ end
 
 function Lightning.hand(effect: HandEffect, now: number, readyAt: number)
 	local remaining = readyAt - now
-	local tile = if remaining > 0 then math.clamp(math.floor((.8 - remaining) * 10), 0, 7)
+	local tile = if remaining > 0 then math.clamp(math.floor((1 - remaining / Timing.Charge) * 8), 0, 7)
 		else 8 + math.floor(math.max(0, now - readyAt) * 15) % 16
 	local camera = workspace.CurrentCamera
 	for _, plane in effect.planes do

@@ -12,7 +12,7 @@ Motion.Takes = {
 	Obito={CastHold="CastHold",CastWood="CastWood",CastSpear="CastSpear",CastThrow="CastThrow"},
 	Common={Summon="Summon",Eye="Eye",Ribs="Ribs",SusanooRise="SusanooRise",Armor="Armor",Yasaka="Yasaka",Chibaku="Chibaku"},
 	Sasuke={ChidoriNagashi="ChidoriNagashi",Kirin="Kirin",ChidoriSenbon="ChidoriSenbon",ChidoriEiso="ChidoriEiso",ChidoriKatana="ChidoriKatana",Amenotejikara="Amenotejikara",ChibakuMove="ChibakuMove",ChibakuDrop="ChibakuDrop"},
-	Kakashi={KakashiEarthWall="KakashiEarthWall",KakashiWaterWall="KakashiWaterWall",KakashiClone="KakashiClone",KakashiWolf="KakashiWolf",KakashiRaiden="KakashiRaiden",KakashiKunai="KakashiKunai",KakashiDive="KakashiDive",KakashiEmerge="KakashiEmerge",KakashiNinken="KakashiNinken",KakashiPakkun="KakashiPakkun",KakashiSharingan="KakashiSharingan",KakashiMangekyo="KakashiMangekyo",KakashiGenjutsu="KakashiGenjutsu",KakashiKamui="KakashiKamui",KakashiShelter="KakashiKamui",KakashiRescue="KakashiKamui",RaikiriHold="RaikiriHold",ChidoriImpact="RaikiriStrike"},
+	Kakashi={KakashiEarthWall="KakashiEarthWall",KakashiWaterWall="KakashiWaterWall",KakashiClone="KakashiClone",KakashiWolf="KakashiWolf",KakashiRaiden="KakashiRaiden",KakashiKunai="KakashiKunai",KakashiDive="KakashiDive",KakashiEmerge="KakashiEmerge",KakashiNinken="KakashiNinken",KakashiPakkun="KakashiPakkun",KakashiSharingan="KakashiSharingan",KakashiMangekyo="KakashiMangekyo",KakashiGenjutsu="KakashiGenjutsu",KakashiKamui="KakashiKamui",KakashiShelter="KakashiKamui",KakashiRescue="KakashiKamui",RaikiriCharge="RaikiriCharge",RaikiriHold="RaikiriHold",RaikiriCarry="RaikiriCarry",RaikiriDrive="RaikiriDrive",ChidoriImpact="RaikiriStrike"},
 	OrangeNinja={RasenganPrepare="RasenganPrepare",RasenganHelper="RasenganHelper",RasenganStrike="RasenganStrike",OdamaPrepare="OdamaPrepare",OdamaStrike="OdamaStrike",RasenshurikenPrepare="RasenshurikenPrepare",RasenshurikenStrike="RasenshurikenStrike",RasenshurikenThrow="RasenshurikenThrow",RasenRenPrepare="RasenRenPrepare",KcmRasenganPull="KcmRasenganPull",KcmRasenganWave="KcmRasenganWave",SagePrepare="SagePrepare",Meditation="Meditation",ShadowClones="ShadowClones",RasenganCarry="RasenganCarry",SageCarry="SageCarry",OdamaCarry="OdamaCarry",ShurikenCarry="ShurikenCarry",RasenRenCarry="RasenRenCarry"},
 } :: {[string]: {[string]: string}}
 
@@ -87,8 +87,20 @@ for _, limb in {"Shoulder","Elbow","Wrist","Hip","Knee","Ankle"} do
 	opposite["Left"..limb] = "Right"..limb
 	opposite["Right"..limb] = "Left"..limb
 end
-function Motion.chidori(impact: boolean, phase: number): {[string]: CFrame}
-	local pose = Motion.sample("Kakashi", if impact then "ChidoriImpact" else "RaikiriHold", phase) :: {[string]: CFrame}
+function Motion.chidori(hero: string, key: string, progress: number, elapsed: number, contact: number?): {[string]: CFrame}
+	local take, phase = key, progress
+	if key == "Idle" then
+		take, phase = "RaikiriHold", elapsed % 1
+	elseif key == "Run" then
+		take, phase = "RaikiriCarry", (elapsed * 13 / (2 * math.pi)) % 1
+	elseif key ~= "RaikiriCharge" and key ~= "ChidoriImpact" then
+		-- The attack profile owns contact. On a miss the arm retracts and keeps the charge.
+		local hit = math.clamp(contact or .36, .01, .99)
+		take = "RaikiriDrive"
+		phase = if progress <= hit then progress / hit else (1 - progress) / (1 - hit)
+	end
+	local pose = Motion.sample("Kakashi", take, phase) :: {[string]: CFrame}
+	if hero == "Kakashi" then return pose end
 	local result: {[string]: CFrame} = {}
 	local reflect = Vector3.new(-1,1,1)
 	for joint, cf in pose do
