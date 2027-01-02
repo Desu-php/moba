@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Icons = require(script.Parent.HUDIcons)
 local Portraits = require(script.Parent.DraftPortraits)
 local Bots = require(RS.Shared.Game.TrainingRules).heroes
+local SelectionRules = require(RS.Shared.Game.HeroSelectionRules)
 local C = {}
 local started = false
 local heroes = {
@@ -52,6 +53,12 @@ function C.Start()
   return epoch~=nil and state:GetAttribute("RoundId")==epoch and state:GetAttribute("Phase")=="SelectingHeroes"
    and not player:GetAttribute("Spectating") and not player:GetAttribute("InVillage")
    and player:GetAttribute("HeroChosenRound")~=epoch
+ end
+ local function taken(heroId:string):boolean
+  if not epoch or player:GetAttribute("Spectating") then return false end
+  if player:GetAttribute("HeroChosenRound")==epoch and player:GetAttribute("HeroId")==heroId then return false end
+  local key=SelectionRules.pickKey(lobby:GetAttribute("Mode") :: string,player:GetAttribute("TeamId") :: string?,heroId)
+  return key~=nil and state:GetAttribute(key)==epoch
  end
  local requestAt: number?=nil
  local errorText,errorUntil="",0
@@ -122,7 +129,7 @@ function C.Start()
  local grid=Instance.new("UIGridLayout")
  grid.FillDirection=Enum.FillDirection.Horizontal;grid.FillDirectionMaxCells=5
  grid.SortOrder=Enum.SortOrder.LayoutOrder;grid.Parent=roster
- local cards: {{button:TextButton,stroke:UIStroke,tag:TextLabel}}={}
+ local cards: {{button:TextButton,stroke:UIStroke,tag:TextLabel,shade:Frame}}={}
  for index,hero in heroes do
   local card=Instance.new("TextButton");card.Name=hero.id;card.Text="";card.AutoButtonColor=false;card.LayoutOrder=index
   card.BackgroundColor3=Color3.fromRGB(33,41,57);card.BorderSizePixel=0;card.Parent=roster
@@ -136,6 +143,8 @@ function C.Start()
   caption.TextXAlignment=Enum.TextXAlignment.Center
   caption.TextScaled=true
   local limit=Instance.new("UITextSizeConstraint",caption);limit.MaxTextSize=15
+  local shade=frame(art,"Taken",0,0,0,0,Color3.fromRGB(9,13,22))
+  shade.Size=UDim2.fromScale(1,1);shade.BackgroundTransparency=.28;shade.ZIndex=4
   local tag=label(card,"Selected","",132,4,20,20,15)
   compact(art,2,2,58,58)
   compact(face,0,0,58,58)
@@ -150,11 +159,15 @@ function C.Start()
   tag.TextColor3=hero.color;tag.ZIndex=5
   card.Activated:Connect(function()
    if not inDraft() or requestAt then return end
+   if taken(hero.id) then
+    errorText="Героя уже выбрал союзник";errorUntil=os.clock()+4
+    return
+   end
    -- Only an intentional activation counts. Drawing the initial portrait must not opt an AFK player in.
    selected=index;errorUntil=0;highlighted=true
    event:FireServer(hero.id,epoch,"Highlight")
   end)
-  table.insert(cards,{button=card,stroke=stroke,tag=tag})
+  table.insert(cards,{button=card,stroke=stroke,tag=tag,shade=shade})
  end
  local details=frame(panel,"Details",862,248,470,300,Color3.fromRGB(24,31,45))
  local name=label(details,"Name","",24,14,430,32,25)
@@ -166,7 +179,7 @@ function C.Start()
  confirm.Font=Enum.Font.GothamBold;confirm.TextSize=16;confirm.TextColor3=Color3.fromRGB(18,24,36);confirm.Parent=panel
  confirm.TextScaled=true
  local confirmCap=Instance.new("UITextSizeConstraint",confirm);confirmCap.MaxTextSize=16
- local hint=label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
+ local hint=label(panel,"Hint","",34,628,992,20,12,muted)
  local exit=require(script.Parent.TrainingGuide).exitButton(panel,state)
  exit.Position,exit.Size=UDim2.fromOffset(1160,634),UDim2.fromOffset(172,40)
  compact(exit,237,270,108,42)
@@ -195,7 +208,7 @@ function C.Start()
  layout()
  Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
  confirm.Activated:Connect(function()
-  if requestAt or not inDraft() then return end
+  if requestAt or not inDraft() or taken(heroes[selected].id) then return end
   requestAt=os.clock();errorUntil=0;event:FireServer(heroes[selected].id,epoch,"Confirm")
  end)
  event.OnClientEvent:Connect(function(ok:boolean,message:string,roundId:number)
@@ -247,15 +260,23 @@ function C.Start()
   elseif not highlighted and not requestAt then
    -- Preview only. Never emit Highlight, Confirm or change the AFK timeout.
    for index,hero in heroes do if hero.id==Settings.hero() then selected=index;break end end
+   if taken(heroes[selected].id) then
+    for index,hero in heroes do if not taken(hero.id) then selected=index;break end end
+   end
   end
   if requestAt and os.clock()-requestAt>8 then requestAt=nil;errorText="Ответ задерживается. Попробуй ещё раз.";errorUntil=os.clock()+4 end
   local hero=heroes[selected]
+  local blocked=taken(hero.id)
   for index,card in cards do
-   card.stroke.Color=if index==selected then hero.color else Color3.fromRGB(45,55,73)
-   card.tag.Text=if chosen then "✓" else "◆"
-   card.tag.Visible=index==selected;card.tag.BackgroundTransparency=0
-   card.stroke.Thickness=if index==selected then 3 else 1
-   card.button.Selectable=not chosen and not spectator and requestAt==nil
+   local occupied=taken(heroes[index].id)
+   local focused=index==selected and not occupied
+   card.shade.Visible=occupied
+   card.stroke.Color=if focused then hero.color else Color3.fromRGB(45,55,73)
+   card.tag.Text=if occupied then "×" elseif chosen then "✓" else "◆"
+   card.tag.TextColor3=if occupied then Color3.fromRGB(255,191,150) else heroes[index].color
+   card.tag.Visible=occupied or focused;card.tag.BackgroundTransparency=0
+   card.stroke.Thickness=if focused then 3 else 1
+   card.button.Selectable=not occupied and not chosen and not spectator and requestAt==nil
   end
   if shown~=selected then
    shown=selected;I18n.set(role, hero.role);I18n.set(name, hero.name);name.TextColor3=hero.color;I18n.set(description, hero.description);skills:ClearAllChildren()
@@ -301,12 +322,12 @@ function C.Start()
    end
   end
   I18n.set(phaseLabel, if bots>0 then "ТЫ И БОТЫ  ·  "..(count+bots) else string.format("ИГРОКОВ В МАТЧЕ  %d",count))
-  local canChoose=inDraft() and requestAt==nil
+  local canChoose=inDraft() and requestAt==nil and not blocked
   confirm.Active=canChoose;confirm.Selectable=canChoose;confirm.AutoButtonColor=canChoose
   confirm.BackgroundColor3=if canChoose then hero.color else Color3.fromRGB(60,72,90)
   confirm.TextColor3=if canChoose then Color3.fromRGB(18,24,36) else Color3.fromRGB(208,218,232)
   I18n.set(heading, "ВЫБЕРИ СВОЕГО ШИНОБИ")
-  I18n.set(hint, "Выбор фиксируется до конца матча • Одинаковые герои разрешены")
+  I18n.set(hint, if arena then "Выбор фиксируется до конца матча • Одинаковые герои разрешены" else "В команде герои не повторяются")
   hint.TextColor3=muted
   notice.TextColor3=muted
   if phase=="Preparing" then
@@ -332,7 +353,9 @@ function C.Start()
      confirm.Active,confirm.Selectable=false,false
      I18n.set(notice, "Проверяем состав…")
     elseif not spectator then
-     I18n.set(notice, seconds.." с  ·  "..(if chosen then "Ждём остальных" elseif highlighted then "Автовыбор — "..hero.name else "Нажми на портрет или подтверди выбор"))
+     local prompt=if chosen then "Ждём остальных" elseif blocked then "В команде герои не повторяются"
+      elseif highlighted then "Автовыбор — "..hero.name else "Нажми на портрет или подтверди выбор"
+     I18n.set(notice, seconds.." с  ·  "..prompt)
      if not chosen then
       I18n.set(hint, if highlighted then "Когда время выйдет, герой будет выбран автоматически." else "Без выбора ты вернёшься в деревню.")
       hint.TextColor3=if urgent then notice.TextColor3 else muted
@@ -349,6 +372,11 @@ function C.Start()
    if chosen then I18n.set(notice, "Состав неполный") end
   end
   if os.clock()<errorUntil then I18n.set(hint, errorText);hint.TextColor3=Color3.fromRGB(255,153,111) end
+  if blocked and inDraft() and not requestAt then
+   I18n.set(confirm, "Героя уже выбрал союзник")
+   I18n.set(hint, if highlighted then "Выбери другого героя. Когда время выйдет, получишь свободного." else "Без выбора ты вернёшься в деревню.")
+   hint.TextColor3=Color3.fromRGB(255,153,111)
+  end
  end
  update()
  local nextUpdate=0

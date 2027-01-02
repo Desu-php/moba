@@ -53,7 +53,23 @@ local function run()
 	end
 	waitFor("draft",function() return state:GetAttribute("Phase")=="SelectingHeroes" and state:GetAttribute("DraftEnds") end)
 	assert(teams.MatchMode()==mode and teams.ExpectedPlayers()==n)
-	for _,p in roster do assert(heroes.TrySelect(p,"OrangeNinja")) end
+	-- Keep a clone caster on each side in the Valley. Arena still stresses all casters.
+	local lineup={"OrangeNinja","Madara","Kakashi","Sasuke","Itachi"}
+	local seats,casters={},{}
+	for _,p in roster do
+		local pick="OrangeNinja"
+		if mode=="SingleLane" then
+			local team=assert(p:GetAttribute("TeamId"))
+			seats[team]=(seats[team] or 0)+1
+			if seats[team]>1 then
+				local ok,reason=heroes.TrySelect(p,lineup[1])
+				assert(not ok and reason=="Героя уже выбрал союзник")
+			end
+			pick=lineup[seats[team]]
+		end
+		assert(heroes.TrySelect(p,pick))
+		if pick=="OrangeNinja" then table.insert(casters,p) end
+	end
 	waitFor("fight",function() return state:GetAttribute("Phase")=="InProgress" end)
 	mark("spawn")
 	for i,p in roster do
@@ -63,7 +79,7 @@ local function run()
 	end
 	task.wait(1)
 	local active=0
-	for _,p in roster do
+	for _,p in casters do
 		local ok=ability.TryCast(p,50001,p.Character,"Gamakichi")
 		if ok then active+=1 end
 	end
@@ -72,7 +88,7 @@ local function run()
 	for _,p in roster do if toads.Get(p) then toadCount+=1 end end
 	mark("fight")
 	local accepted,top=0,0
-	for _,p in roster do
+	for _,p in casters do
 		assert(dev.Execute(p,"refresh"))
 		if ability.TryCast(p,50002,p.Character,"ShadowClones") then accepted+=1 end
 	end

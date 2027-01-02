@@ -8,6 +8,7 @@ local runnerRules=require("../src/shared/Game/TreeRun")
 local matchSizes=require("../src/shared/Config/MatchSizes")
 local villageRules=require("../src/shared/Game/VillageQueue")
 local HeroConfig=require("../src/shared/Config/HeroConfig")
+local SelectionRules=require("../src/shared/Game/HeroSelectionRules")
 local Preferences=require("../src/shared/Game/AccountPreferences")
 local LocalizationText=require("../src/client/LocalizationText")
 local Loadout=require("../src/client/Controllers/TouchLoadout")
@@ -126,6 +127,7 @@ local shared=create("Shared",rs)
 rs.Shared=shared
 shared.Game={RoundProtocol={},TrainingRules={heroes={{name="Гай"},{name="Неджи"},{name="Забуза"}}}}
 shared.Game.AccountPreferences=Preferences
+shared.Game.HeroSelectionRules=SelectionRules
 shared.Abilities={HeroAbilityProgression=learning}
 shared.Config={MatchSizes=matchSizes,VillageLobby={Pads={},Origin=vector.zero},Battlefields={Cards={}},HeroConfig=HeroConfig}
 local state=create("SurvivalState",rs)
@@ -476,12 +478,41 @@ for epoch,mode in modes do
 	if epoch==1 then assert(draft:WaitForChild("Roster"):WaitForChild("Madara"):WaitForChild("Selected").Visible) end
 	player:SetAttribute("DraftReadyRound",epoch)
 	assert(string.find(draft:WaitForChild("Notice").Text,"25 с",1,true))
+	local roster=draft:WaitForChild("Roster")
+	local card=roster:WaitForChild("Sasuke")
+	local taken=card:WaitForChild("Portrait"):WaitForChild("Taken")
+	local confirm=draft:WaitForChild("Confirm")
+	assert(not taken.Visible,"stale pick from the previous match")
+	state:SetAttribute("DraftPick_Red_Sasuke",epoch)
+	frame()
+	assert(not taken.Visible and card.Selectable,"an opponent cannot block the portrait")
+	click(card)
+	assert(posted[#posted][2]=="Sasuke" and posted[#posted][4]=="Highlight")
+	state:SetAttribute("DraftPick_Blue_Sasuke",epoch)
+	local unchanged=#posted
+	click(confirm)
+	if mode=="SingleLane" then
+		assert(#posted==unchanged,"stale button confirmed an occupied hero before the next frame")
+		frame()
+		assert(taken.Visible and not card.Selectable and not confirm.Active)
+		assert(confirm.Text=="Героя уже выбрал союзник" and draft:WaitForChild("Hint").Text:find("свободного"))
+		assert(draft:WaitForChild("Notice").Text:find("В команде герои не повторяются"))
+		click(card)
+		click(confirm)
+		assert(#posted==unchanged,"occupied hero sent a request")
+	else
+		assert(posted[#posted][4]=="Confirm" and posted[#posted][2]=="Sasuke","Arena mirror blocked")
+		hero.OnClientEvent:Fire(false,"retry",epoch)
+		frame()
+		assert(not taken.Visible and card.Selectable and confirm.Active)
+	end
 	draft:WaitForChild("Roster"):WaitForChild("Neji").Activated:Fire()
 	local highlight=posted[#posted]
 	assert(highlight[2]=="Neji" and highlight[3]==epoch and highlight[4]=="Highlight")
 	now+=20
 	frame()
 	assert(string.find(draft:WaitForChild("Notice").Text,"Автовыбор",1,true))
+	assert(confirm.Active,"replacement hero must be selectable")
 	draft:WaitForChild("Confirm").Activated:Fire()
 	assert(posted[#posted][4]=="Confirm" and posted[#posted][3]==epoch)
 	hero.OnClientEvent:Fire(false,"OLD",epoch-1)

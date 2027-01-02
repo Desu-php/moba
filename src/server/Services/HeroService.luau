@@ -3,7 +3,8 @@ local Metrics=require(script.Parent.SimulationMetrics)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ContentProvider = game:GetService("ContentProvider")
-local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.HeroConfig)
 local Combat = require(Shared.Config.CombatConfig)
 local Ids = require(Shared.Config.AnimationIds)
@@ -28,6 +29,12 @@ function HeroService.Reset()
 		player:SetAttribute("NarakaRound", nil)
 	end
 end
+local function teamPick(player: Player, heroId: string, roundId: number): (boolean, string?)
+	local roster = Teams.Roster()
+	local key = SelectionRules.pickKey(roster.mode, roster.members[player.UserId].teamId, heroId)
+	return key ~= nil and ReplicatedStorage.SurvivalState:GetAttribute(key) == roundId, key
+end
+
 function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 	local state = Teams.GetState()
 	if not state then return false, "Матч ещё загружается" end
@@ -35,6 +42,18 @@ function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 		typeof(id) == "string" and Config.Heroes[id] ~= nil, player:GetAttribute("HeroChosenRound") == state.roundId)
 	if reason then return false, reason end
 	local heroId = id :: string
+	-- No yield between checking and claiming the slot, even for simultaneous confirms.
+	local taken, key = teamPick(player, heroId, state.roundId)
+	if taken then
+		-- Confirm can be the first tap on the default preview. Losing that
+		-- race is still activity, but must not erase an earlier highlight.
+		if not player:GetAttribute("DraftHighlight") then
+			player:SetAttribute("DraftReadyRound", state.roundId)
+			player:SetAttribute("DraftHighlight", heroId)
+		end
+		return false, "Героя уже выбрал союзник"
+	end
+	if key then ReplicatedStorage.SurvivalState:SetAttribute(key, state.roundId) end
 	choices[player.UserId] = {heroId = heroId, roundId = state.roundId}
 	player:SetAttribute("DraftReadyRound", state.roundId)
 	player:SetAttribute("DraftHighlight", heroId)
@@ -44,11 +63,37 @@ function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 	Teams.RequestHeroSpawn(player)
 	return true, heroId
 end
-function HeroService.ConfirmHighlighted(player: Player, roundId: number): boolean
+function HeroService.ConfirmHighlights(roundId: number): {Player}
+	local inactive: {Player} = {}
 	local state = Teams.GetState()
-	if not state or state.roundId ~= roundId or player:GetAttribute("DraftReadyRound") ~= roundId then return false end
-	local ok = HeroService.TrySelect(player, player:GetAttribute("DraftHighlight"))
-	return ok
+	if not state or state.roundId ~= roundId or state.phase ~= "SelectingHeroes" then return inactive end
+	local conflicts: {Player} = {}
+	-- Give every distinct highlight priority over replacements. Resolve ties
+	-- in roster order, independent of the order the clients connected in.
+	local roster = Teams.Roster()
+	for slot = 1, #roster.order * roster.capacity do
+		local userId = roster.slots[slot]
+		local player = if userId then Players:GetPlayerByUserId(userId) else nil
+		if not player or not Teams.IsParticipant(player) or player:GetAttribute("HeroChosenRound") == roundId then continue end
+		local id = player:GetAttribute("DraftHighlight")
+		if player:GetAttribute("DraftReadyRound") ~= roundId or typeof(id) ~= "string" or not Config.Heroes[id] then
+			table.insert(inactive, player)
+		elseif teamPick(player, id, roundId) then
+			table.insert(conflicts, player)
+		elseif not HeroService.TrySelect(player, id) then
+			table.insert(inactive, player)
+		end
+	end
+	for _, player in conflicts do
+		local free: {string} = {}
+		for id in Config.Heroes do
+			if not teamPick(player, id, roundId) then table.insert(free, id) end
+		end
+		if #free == 0 or not HeroService.TrySelect(player, free[math.random(#free)]) then
+			table.insert(inactive, player)
+		end
+	end
+	return inactive
 end
 function HeroService.AllReady(): boolean
 	local state = Teams.GetState()

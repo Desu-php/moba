@@ -158,8 +158,30 @@ local function runParties()
 			return state.roundId == index and state.phase == "SelectingHeroes" and replica:GetAttribute("DraftEnds")
 		end)
 		check("exact four players "..index, Teams.MatchMode() == mode and Teams.Count() == 4 and Teams.ExpectedPlayers() == 4)
-		for i,hero in {"OrangeNinja","Sasuke","Neji","Kakashi"} do command(players[i],"Confirm",index,hero) end
-		waitFor("party combat "..index, Config.LoadingSeconds+PreparationTime+10, function() return state.phase == "InProgress" end)
+		if mode=="Arena" then
+			for _,p in players do command(p,"Confirm",index,"OrangeNinja") end
+		else
+			command(b,"Highlight",index,"OrangeNinja")
+			command(a,"Confirm",index,"OrangeNinja")
+			command(c,"Confirm",index,"OrangeNinja")
+			waitFor("mirror picks",5,function()
+				return a:GetAttribute("HeroChosenRound")==index and c:GetAttribute("HeroChosenRound")==index
+			end)
+			command(b,"Confirm",index,"OrangeNinja")
+			command(d,"Confirm",index,"Sasuke")
+			task.wait(.7)
+			check("ally duplicate refused without locking "..index, not b:GetAttribute("HeroChosenRound"))
+			if index==1 then command(b,"Confirm",index,"Sasuke") end
+			-- On replay let the deadline resolve b's contested highlight.
+		end
+		waitFor("party combat "..index, Config.DraftSeconds+Config.LoadingSeconds+PreparationTime+10, function() return state.phase == "InProgress" end)
+		check("both teams keep the confirmed mirror "..index, a:GetAttribute("HeroId")=="OrangeNinja" and c:GetAttribute("HeroId")=="OrangeNinja")
+		if mode=="Arena" then
+			check("Arena permits all four copies",b:GetAttribute("HeroId")=="OrangeNinja" and d:GetAttribute("HeroId")=="OrangeNinja")
+		else
+			check("manual retry or timeout resolves collision "..index, d:GetAttribute("HeroId")=="Sasuke"
+				and b:GetAttribute("HeroId")~="OrangeNinja" and (index==2 or b:GetAttribute("HeroId")=="Sasuke"))
+		end
 		for i,p in players do
 			check("active and out of queue "..p.Name, Teams.IsParticipant(p) and p:GetAttribute("HeroChosenRound") == index
 				and not p:GetAttribute("QueueStatus") and not p:GetAttribute("InVillage"))

@@ -17557,6 +17557,7 @@ local RunService = game:GetService("RunService")
 local Icons = require(script.Parent.HUDIcons)
 local Portraits = require(script.Parent.DraftPortraits)
 local Bots = require(RS.Shared.Game.TrainingRules).heroes
+local SelectionRules = require(RS.Shared.Game.HeroSelectionRules)
 local C = {}
 local started = false
 local heroes = {
@@ -17601,6 +17602,12 @@ function C.Start()
   return epoch~=nil and state:GetAttribute("RoundId")==epoch and state:GetAttribute("Phase")=="SelectingHeroes"
    and not player:GetAttribute("Spectating") and not player:GetAttribute("InVillage")
    and player:GetAttribute("HeroChosenRound")~=epoch
+ end
+ local function taken(heroId:string):boolean
+  if not epoch or player:GetAttribute("Spectating") then return false end
+  if player:GetAttribute("HeroChosenRound")==epoch and player:GetAttribute("HeroId")==heroId then return false end
+  local key=SelectionRules.pickKey(lobby:GetAttribute("Mode") :: string,player:GetAttribute("TeamId") :: string?,heroId)
+  return key~=nil and state:GetAttribute(key)==epoch
  end
  local requestAt: number?=nil
  local errorText,errorUntil="",0
@@ -17671,7 +17678,7 @@ function C.Start()
  local grid=Instance.new("UIGridLayout")
  grid.FillDirection=Enum.FillDirection.Horizontal;grid.FillDirectionMaxCells=5
  grid.SortOrder=Enum.SortOrder.LayoutOrder;grid.Parent=roster
- local cards: {{button:TextButton,stroke:UIStroke,tag:TextLabel}}={}
+ local cards: {{button:TextButton,stroke:UIStroke,tag:TextLabel,shade:Frame}}={}
  for index,hero in heroes do
   local card=Instance.new("TextButton");card.Name=hero.id;card.Text="";card.AutoButtonColor=false;card.LayoutOrder=index
   card.BackgroundColor3=Color3.fromRGB(33,41,57);card.BorderSizePixel=0;card.Parent=roster
@@ -17685,6 +17692,8 @@ function C.Start()
   caption.TextXAlignment=Enum.TextXAlignment.Center
   caption.TextScaled=true
   local limit=Instance.new("UITextSizeConstraint",caption);limit.MaxTextSize=15
+  local shade=frame(art,"Taken",0,0,0,0,Color3.fromRGB(9,13,22))
+  shade.Size=UDim2.fromScale(1,1);shade.BackgroundTransparency=.28;shade.ZIndex=4
   local tag=label(card,"Selected","",132,4,20,20,15)
   compact(art,2,2,58,58)
   compact(face,0,0,58,58)
@@ -17699,11 +17708,15 @@ function C.Start()
   tag.TextColor3=hero.color;tag.ZIndex=5
   card.Activated:Connect(function()
    if not inDraft() or requestAt then return end
+   if taken(hero.id) then
+    errorText="Героя уже выбрал союзник";errorUntil=os.clock()+4
+    return
+   end
    -- Only an intentional activation counts. Drawing the initial portrait must not opt an AFK player in.
    selected=index;errorUntil=0;highlighted=true
    event:FireServer(hero.id,epoch,"Highlight")
   end)
-  table.insert(cards,{button=card,stroke=stroke,tag=tag})
+  table.insert(cards,{button=card,stroke=stroke,tag=tag,shade=shade})
  end
  local details=frame(panel,"Details",862,248,470,300,Color3.fromRGB(24,31,45))
  local name=label(details,"Name","",24,14,430,32,25)
@@ -17715,7 +17728,7 @@ function C.Start()
  confirm.Font=Enum.Font.GothamBold;confirm.TextSize=16;confirm.TextColor3=Color3.fromRGB(18,24,36);confirm.Parent=panel
  confirm.TextScaled=true
  local confirmCap=Instance.new("UITextSizeConstraint",confirm);confirmCap.MaxTextSize=16
- local hint=label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
+ local hint=label(panel,"Hint","",34,628,992,20,12,muted)
  local exit=require(script.Parent.TrainingGuide).exitButton(panel,state)
  exit.Position,exit.Size=UDim2.fromOffset(1160,634),UDim2.fromOffset(172,40)
  compact(exit,237,270,108,42)
@@ -17744,7 +17757,7 @@ function C.Start()
  layout()
  Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
  confirm.Activated:Connect(function()
-  if requestAt or not inDraft() then return end
+  if requestAt or not inDraft() or taken(heroes[selected].id) then return end
   requestAt=os.clock();errorUntil=0;event:FireServer(heroes[selected].id,epoch,"Confirm")
  end)
  event.OnClientEvent:Connect(function(ok:boolean,message:string,roundId:number)
@@ -17796,15 +17809,23 @@ function C.Start()
   elseif not highlighted and not requestAt then
    -- Preview only. Never emit Highlight, Confirm or change the AFK timeout.
    for index,hero in heroes do if hero.id==Settings.hero() then selected=index;break end end
+   if taken(heroes[selected].id) then
+    for index,hero in heroes do if not taken(hero.id) then selected=index;break end end
+   end
   end
   if requestAt and os.clock()-requestAt>8 then requestAt=nil;errorText="Ответ задерживается. Попробуй ещё раз.";errorUntil=os.clock()+4 end
   local hero=heroes[selected]
+  local blocked=taken(hero.id)
   for index,card in cards do
-   card.stroke.Color=if index==selected then hero.color else Color3.fromRGB(45,55,73)
-   card.tag.Text=if chosen then "✓" else "◆"
-   card.tag.Visible=index==selected;card.tag.BackgroundTransparency=0
-   card.stroke.Thickness=if index==selected then 3 else 1
-   card.button.Selectable=not chosen and not spectator and requestAt==nil
+   local occupied=taken(heroes[index].id)
+   local focused=index==selected and not occupied
+   card.shade.Visible=occupied
+   card.stroke.Color=if focused then hero.color else Color3.fromRGB(45,55,73)
+   card.tag.Text=if occupied then "×" elseif chosen then "✓" else "◆"
+   card.tag.TextColor3=if occupied then Color3.fromRGB(255,191,150) else heroes[index].color
+   card.tag.Visible=occupied or focused;card.tag.BackgroundTransparency=0
+   card.stroke.Thickness=if focused then 3 else 1
+   card.button.Selectable=not occupied and not chosen and not spectator and requestAt==nil
   end
   if shown~=selected then
    shown=selected;I18n.set(role, hero.role);I18n.set(name, hero.name);name.TextColor3=hero.color;I18n.set(description, hero.description);skills:ClearAllChildren()
@@ -17850,12 +17871,12 @@ function C.Start()
    end
   end
   I18n.set(phaseLabel, if bots>0 then "ТЫ И БОТЫ  ·  "..(count+bots) else string.format("ИГРОКОВ В МАТЧЕ  %d",count))
-  local canChoose=inDraft() and requestAt==nil
+  local canChoose=inDraft() and requestAt==nil and not blocked
   confirm.Active=canChoose;confirm.Selectable=canChoose;confirm.AutoButtonColor=canChoose
   confirm.BackgroundColor3=if canChoose then hero.color else Color3.fromRGB(60,72,90)
   confirm.TextColor3=if canChoose then Color3.fromRGB(18,24,36) else Color3.fromRGB(208,218,232)
   I18n.set(heading, "ВЫБЕРИ СВОЕГО ШИНОБИ")
-  I18n.set(hint, "Выбор фиксируется до конца матча • Одинаковые герои разрешены")
+  I18n.set(hint, if arena then "Выбор фиксируется до конца матча • Одинаковые герои разрешены" else "В команде герои не повторяются")
   hint.TextColor3=muted
   notice.TextColor3=muted
   if phase=="Preparing" then
@@ -17881,7 +17902,9 @@ function C.Start()
      confirm.Active,confirm.Selectable=false,false
      I18n.set(notice, "Проверяем состав…")
     elseif not spectator then
-     I18n.set(notice, seconds.." с  ·  "..(if chosen then "Ждём остальных" elseif highlighted then "Автовыбор — "..hero.name else "Нажми на портрет или подтверди выбор"))
+     local prompt=if chosen then "Ждём остальных" elseif blocked then "В команде герои не повторяются"
+      elseif highlighted then "Автовыбор — "..hero.name else "Нажми на портрет или подтверди выбор"
+     I18n.set(notice, seconds.." с  ·  "..prompt)
      if not chosen then
       I18n.set(hint, if highlighted then "Когда время выйдет, герой будет выбран автоматически." else "Без выбора ты вернёшься в деревню.")
       hint.TextColor3=if urgent then notice.TextColor3 else muted
@@ -17898,6 +17921,11 @@ function C.Start()
    if chosen then I18n.set(notice, "Состав неполный") end
   end
   if os.clock()<errorUntil then I18n.set(hint, errorText);hint.TextColor3=Color3.fromRGB(255,153,111) end
+  if blocked and inDraft() and not requestAt then
+   I18n.set(confirm, "Героя уже выбрал союзник")
+   I18n.set(hint, if highlighted then "Выбери другого героя. Когда время выйдет, получишь свободного." else "Без выбора ты вернёшься в деревню.")
+   hint.TextColor3=Color3.fromRGB(255,153,111)
+  end
  end
  update()
  local nextUpdate=0
@@ -54362,6 +54390,9 @@ local entries: {[string]:string} = {
 	["СВОБОДНО"] = "OPEN|LIBRE|LIVRE|LIBRE|FREI|LIBERO|WOLNE|BOŞ|KOSONG|TRỐNG|ว่าง|空き|빈자리|空位|空位|متاح|खाली",
 	["ДОСТУПНЫЕ ГЕРОИ"] = "AVAILABLE HEROES|HÉROES DISPONIBLES|HERÓIS DISPONÍVEIS|HÉROS DISPONIBLES|VERFÜGBARE HELDEN|EROI DISPONIBILI|DOSTĘPNI BOHATEROWIE|SEÇİLEBİLİR KAHRAMANLAR|HERO TERSEDIA|TƯỚNG KHẢ DỤNG|ฮีโร่ที่เลือกได้|選べるヒーロー|선택 가능한 영웅|可选英雄|可選英雄|الأبطال المتاحون|उपलब्ध हीरो",
 	["Гай"] = "Guy|Guy|Guy|Guy|Guy|Guy|Guy|Guy|Guy|Guy|ไก|ガイ|가이|凯|凱|غاي|गाइ",
+	["В команде герои не повторяются"] = "No duplicate heroes on a team|No se repiten héroes en el equipo|Sem heróis repetidos na equipe|Pas de héros en double dans l’équipe|Jeder Held nur einmal pro Team|Niente eroi doppi in squadra|Każdy bohater tylko raz w drużynie|Takımda her kahraman yalnızca bir kez seçilebilir|Hero dalam satu tim harus berbeda|Không được trùng tướng trong đội|ห้ามเลือกฮีโร่ซ้ำกันในทีม|チーム内で同じヒーローは選べません|팀 내 영웅 중복 선택 불가|同队英雄不能重复|同隊英雄不可重複|لا يمكن تكرار الأبطال في الفريق|एक टीम में एक ही हीरो दो बार नहीं चुन सकते",
+	["Героя уже выбрал союзник"] = "A teammate picked this hero|Un compañero ya eligió a este héroe|Um aliado já escolheu este herói|Un allié a déjà choisi ce héros|Ein Verbündeter hat diesen Helden gewählt|Un alleato ha già scelto questo eroe|Sojusznik już wybrał tego bohatera|Takım arkadaşın bu kahramanı seçti|Hero ini sudah dipilih rekan setim|Đồng đội đã chọn tướng này|เพื่อนร่วมทีมเลือกฮีโร่นี้แล้ว|味方が選択済みです|팀원이 이미 선택한 영웅입니다|队友已选择该英雄|隊友已選擇此英雄|اختار زميلك هذا البطل بالفعل|साथी ने यह हीरो चुन लिया है",
+	["Выбери другого героя. Когда время выйдет, получишь свободного."] = "Pick another hero or get an available one when time runs out.|Elige otro héroe. Al acabar el tiempo, recibirás uno disponible.|Escolha outro herói. Se o tempo acabar, você receberá um disponível.|Choisis un autre héros. À la fin du délai, tu en recevras un de libre.|Wähle einen anderen Helden. Nach Ablauf der Zeit bekommst du einen freien.|Scegli un altro eroe. Allo scadere del tempo ne riceverai uno libero.|Wybierz innego bohatera. Po upływie czasu dostaniesz wolnego.|Başka bir kahraman seç. Süre dolunca sana boşta olan biri atanır.|Pilih hero lain. Saat waktu habis, kamu akan mendapat hero yang tersedia.|Chọn tướng khác. Hết giờ, bạn sẽ nhận một tướng chưa ai chọn.|เลือกฮีโร่อื่น เมื่อหมดเวลาจะได้รับฮีโร่ที่ยังว่าง|別のヒーローを選ぼう。時間切れになると空いているヒーローが割り当てられます。|다른 영웅을 선택하세요. 시간이 끝나면 남은 영웅이 배정됩니다.|请选择其他英雄。超时后会自动分配未被选中的英雄。|請選擇其他英雄。時間到會自動分配尚未被選的英雄。|اختر بطلًا آخر. عند انتهاء الوقت ستحصل على بطل متاح.|दूसरा हीरो चुनो। समय खत्म होने पर उपलब्ध हीरो मिल जाएगा।",
 	["Выбор фиксируется до конца матча • Одинаковые герои разрешены"] = "Pick locked for this match • Duplicates allowed|Elección fija toda la partida • Se permiten repetidos|Escolha fixa na partida • Heróis repetidos permitidos|Choix définitif pour la partie • Doublons permis|Wahl gilt fürs ganze Match • Mehrfachwahl erlaubt|Scelta fissa per la partita • Doppioni ammessi|Wybór na cały mecz • Bohaterowie mogą się powtarzać|Seçim maç boyu sabit • Aynı kahraman seçilebilir|Pilihan tetap selama laga • Hero boleh sama|Chọn cho cả trận • Được trùng tướng|เลือกแล้วใช้ตลอดแมตช์ • เลือกซ้ำกันได้|試合終了まで変更不可 • 重複選択可|대전 종료까지 변경 불가 • 중복 선택 가능|本局锁定所选英雄 • 允许重复选择|本局鎖定所選英雄 • 可重複選角|الاختيار ثابت حتى النهاية • يُسمح بالتكرار|चयन पूरे मैच के लिए है • एक ही हीरो चुन सकते हो",
 	["Ответ задерживается. Попробуй ещё раз."] = "Slow response. Try again.|La respuesta tarda. Inténtalo de nuevo.|Resposta demorada. Tente de novo.|Réponse lente. Réessaie.|Keine Antwort. Versuch es erneut.|Risposta lenta. Riprova.|Brak odpowiedzi. Spróbuj ponownie.|Yanıt gecikti. Tekrar dene.|Respons lambat. Coba lagi.|Phản hồi chậm. Hãy thử lại.|ตอบสนองช้า ลองอีกครั้ง|応答が遅れています。もう一度お試しください。|응답이 늦습니다. 다시 시도하세요.|响应超时，请重试。|回應逾時，請重試。|تأخر الرد. حاول مجددًا.|जवाब में देरी है। फिर कोशिश करो।",
 	["ТРЕНИРОВКА  ·  АРЕНА"] = "TRAINING  ·  ARENA|ENTRENAMIENTO  ·  ARENA|TREINO  ·  ARENA|ENTRAÎNEMENT  ·  ARÈNE|TRAINING  ·  ARENA|ALLENAMENTO  ·  ARENA|TRENING  ·  ARENA|ANTRENMAN  ·  ARENA|LATIHAN  ·  ARENA|LUYỆN TẬP  ·  ĐẤU TRƯỜNG|ฝึกซ้อม  ·  อารีนา|トレーニング  ·  アリーナ|훈련  ·  아레나|训练  ·  竞技场|訓練  ·  競技場|تدريب  ·  الحلبة|अभ्यास  ·  अखाड़ा",
@@ -69704,8 +69735,17 @@ return Zone
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
--- Server-side admission policy. Client preview never counts as a confirmed pick.
+-- Client preview never counts as a confirmed pick.
 local Rules = {}
+
+-- The server stamps a confirmed pick with its round on SurvivalState. The
+-- stamp survives an owner's disconnect and expires on a replay, even if the
+-- same two sides play again. Arena's lobby sides are not teams.
+function Rules.pickKey(mode: string, teamId: string?, heroId: string): string?
+	if mode ~= "SingleLane" or not teamId then return nil end
+	return "DraftPick_" .. teamId .. "_" .. heroId
+end
+
 function Rules.rejection(phase: string, participant: boolean, knownHero: boolean, alreadyChosen: boolean): string?
 	if not participant then return "Вы наблюдаете за матчем" end
 	if phase == "WaitingForPlayers" then return "Хост ещё не начал матч" end
@@ -82787,7 +82827,8 @@ local Metrics=require(script.Parent.SimulationMetrics)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ContentProvider = game:GetService("ContentProvider")
-local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.HeroConfig)
 local Combat = require(Shared.Config.CombatConfig)
 local Ids = require(Shared.Config.AnimationIds)
@@ -82812,6 +82853,12 @@ function HeroService.Reset()
 		player:SetAttribute("NarakaRound", nil)
 	end
 end
+local function teamPick(player: Player, heroId: string, roundId: number): (boolean, string?)
+	local roster = Teams.Roster()
+	local key = SelectionRules.pickKey(roster.mode, roster.members[player.UserId].teamId, heroId)
+	return key ~= nil and ReplicatedStorage.SurvivalState:GetAttribute(key) == roundId, key
+end
+
 function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 	local state = Teams.GetState()
 	if not state then return false, "Матч ещё загружается" end
@@ -82819,6 +82866,18 @@ function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 		typeof(id) == "string" and Config.Heroes[id] ~= nil, player:GetAttribute("HeroChosenRound") == state.roundId)
 	if reason then return false, reason end
 	local heroId = id :: string
+	-- No yield between checking and claiming the slot, even for simultaneous confirms.
+	local taken, key = teamPick(player, heroId, state.roundId)
+	if taken then
+		-- Confirm can be the first tap on the default preview. Losing that
+		-- race is still activity, but must not erase an earlier highlight.
+		if not player:GetAttribute("DraftHighlight") then
+			player:SetAttribute("DraftReadyRound", state.roundId)
+			player:SetAttribute("DraftHighlight", heroId)
+		end
+		return false, "Героя уже выбрал союзник"
+	end
+	if key then ReplicatedStorage.SurvivalState:SetAttribute(key, state.roundId) end
 	choices[player.UserId] = {heroId = heroId, roundId = state.roundId}
 	player:SetAttribute("DraftReadyRound", state.roundId)
 	player:SetAttribute("DraftHighlight", heroId)
@@ -82828,11 +82887,37 @@ function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 	Teams.RequestHeroSpawn(player)
 	return true, heroId
 end
-function HeroService.ConfirmHighlighted(player: Player, roundId: number): boolean
+function HeroService.ConfirmHighlights(roundId: number): {Player}
+	local inactive: {Player} = {}
 	local state = Teams.GetState()
-	if not state or state.roundId ~= roundId or player:GetAttribute("DraftReadyRound") ~= roundId then return false end
-	local ok = HeroService.TrySelect(player, player:GetAttribute("DraftHighlight"))
-	return ok
+	if not state or state.roundId ~= roundId or state.phase ~= "SelectingHeroes" then return inactive end
+	local conflicts: {Player} = {}
+	-- Give every distinct highlight priority over replacements. Resolve ties
+	-- in roster order, independent of the order the clients connected in.
+	local roster = Teams.Roster()
+	for slot = 1, #roster.order * roster.capacity do
+		local userId = roster.slots[slot]
+		local player = if userId then Players:GetPlayerByUserId(userId) else nil
+		if not player or not Teams.IsParticipant(player) or player:GetAttribute("HeroChosenRound") == roundId then continue end
+		local id = player:GetAttribute("DraftHighlight")
+		if player:GetAttribute("DraftReadyRound") ~= roundId or typeof(id) ~= "string" or not Config.Heroes[id] then
+			table.insert(inactive, player)
+		elseif teamPick(player, id, roundId) then
+			table.insert(conflicts, player)
+		elseif not HeroService.TrySelect(player, id) then
+			table.insert(inactive, player)
+		end
+	end
+	for _, player in conflicts do
+		local free: {string} = {}
+		for id in Config.Heroes do
+			if not teamPick(player, id, roundId) then table.insert(free, id) end
+		end
+		if #free == 0 or not HeroService.TrySelect(player, free[math.random(#free)]) then
+			table.insert(inactive, player)
+		end
+	end
+	return inactive
 end
 function HeroService.AllReady(): boolean
 	local state = Teams.GetState()
@@ -85503,11 +85588,7 @@ local function draftReady(current: Rules.State, replica: Folder, now: number): b
 	if action == "Cancel" then
 		cancel(current,now,unready)
 	elseif action == "Confirm" then
-		local inactive: {Player} = {}
-		for _, p in Players:GetPlayers() do
-			if Teams.IsParticipant(p) and p:GetAttribute("HeroChosenRound") ~= current.roundId
-				and not Heroes.ConfirmHighlighted(p,current.roundId) then table.insert(inactive,p) end
-		end
+		local inactive = Heroes.ConfirmHighlights(current.roundId)
 		if #inactive > 0 then cancel(current,now,inactive) end
 	end
 	return action == "Ready"

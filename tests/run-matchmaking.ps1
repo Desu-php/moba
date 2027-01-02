@@ -20,6 +20,12 @@ try {
     [IO.File]::WriteAllText($generated,$admission.Replace('-- MODULE MatchService',$service))
     & $luau $generated
     if ($LASTEXITCODE -ne 0) { throw 'Reward admission failed.' }
+    $draft = Get-Content -Raw -Encoding UTF8 tests/rounds/HeroSelectionMock.luau
+    $heroes = Get-Content -Raw -Encoding UTF8 src/server/Services/HeroService.luau
+    $generated = Join-Path (Get-Location).Path 'build/hero-selection.generated.luau'
+    [IO.File]::WriteAllText($generated,$draft.Replace('-- MODULE HeroService',$heroes))
+    & $luau $generated
+    if ($LASTEXITCODE -ne 0) { throw 'Team hero selection failed.' }
     if ($CompareWithBaseline) {
         $baseline = git show e907e49b270379c8c76b6f449532a8101eea8bbb:src/shared/Game/Matchmaking.luau
         if ($LASTEXITCODE -ne 0) { throw 'Baseline e907e49 not available in this clone.' }

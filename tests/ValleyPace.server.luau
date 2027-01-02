@@ -53,12 +53,18 @@ local function run()
 		local pad = assert(village.Pads["SingleLane"..size.."_"..index])
 		p.Character:PivotTo(CFrame.new(village.Origin+pad.Offset+Vector3.yAxis*4))
 	end
+	local lineup={"Madara","Kakashi","Sasuke","Itachi","Neji"}
 	local function begin(round)
 		await("draft "..round,function() return state.roundId==round and state.phase=="SelectingHeroes" end)
 		assert(teams.MatchMode()=="SingleLane" and not workspace:GetAttribute("TrainingSize"))
 		for i,p in group do
 			assert(p:GetAttribute("TeamId")==(if i%2==1 then "Blue" else "Red"),"wrong side")
-			assert(heroes.TrySelect(p,"Madara"))
+			local slot=math.ceil(i/2)
+			if slot>1 then
+				local ok,reason=heroes.TrySelect(p,lineup[1])
+				assert(not ok and reason=="Героя уже выбрал союзник" and p:GetAttribute("HeroChosenRound")==nil)
+			end
+			assert(heroes.TrySelect(p,lineup[slot]))
 		end
 		await("battle "..round,function() return state.phase=="InProgress" end)
 		for _,p in group do

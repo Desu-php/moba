@@ -67,7 +67,26 @@ local function run()
 	end
 	waitFor("draft",function() return state:GetAttribute("Phase")=="SelectingHeroes" and state:GetAttribute("DraftEnds") end)
 	assert(teams.MatchMode()==mode and teams.ExpectedPlayers()==n)
-	for i,p in roster do assert(heroes.TrySelect(p,if i==1 then "Neji" else "OrangeNinja")) end
+	-- Preserve the Neji vs. clone caster probe and mirror the pool in larger teams.
+	local ownerTeam=roster[1]:GetAttribute("TeamId")
+	local allies={"Neji","OrangeNinja","Madara","Kakashi","Sasuke"}
+	local enemies={"OrangeNinja","Neji","Madara","Kakashi","Sasuke"}
+	local seats,casters={},{}
+	for i,p in roster do
+		local pick=if i==1 then "Neji" else "OrangeNinja"
+		if mode=="SingleLane" then
+			local team=assert(p:GetAttribute("TeamId"))
+			local lineup=if team==ownerTeam then allies else enemies
+			seats[team]=(seats[team] or 0)+1
+			if seats[team]>1 then
+				local ok,reason=heroes.TrySelect(p,lineup[1])
+				assert(not ok and reason=="Героя уже выбрал союзник")
+			end
+			pick=lineup[seats[team]]
+		end
+		assert(heroes.TrySelect(p,pick))
+		if pick=="OrangeNinja" then table.insert(casters,p) end
+	end
 	waitFor("fight",function() return state:GetAttribute("Phase")=="InProgress" end)
 	mark("spawn")
 	local owner,target=roster[1],nil
@@ -88,14 +107,14 @@ local function run()
 	local a={attempts=0,starts=0,stops=0,early=0,lateHits=0,hitCasts=0,missCasts=0,hits=0,damage=0,
 		replay=0,cdReject=0,stale=0,badMana=0,badCD=0,badReject=0,serverDupes=0,visual=0,denied={}}
 	local top,toadsActive,cloneCasts,requested=0,0,0,0
-	for _,p in roster do
-		if p~=owner and ability.TryCast(p,50001,p.Character,"Gamakichi") then requested+=1 end
+	for _,p in casters do
+		if ability.TryCast(p,50001,p.Character,"Gamakichi") then requested+=1 end
 	end
 	task.wait(2)
 	for _,p in roster do if toads.Get(p) then toadsActive+=1 end end
 	local function clones(id)
-		for _,p in roster do
-			if p~=owner and teams.IsSpawnReady(p) then
+		for _,p in casters do
+			if teams.IsSpawnReady(p) then
 				dev.Execute(p,"refresh")
 				if ability.TryCast(p,id,p.Character,"ShadowClones") then cloneCasts+=1 end
 			end

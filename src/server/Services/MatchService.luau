@@ -242,11 +242,7 @@ local function draftReady(current: Rules.State, replica: Folder, now: number): b
 	if action == "Cancel" then
 		cancel(current,now,unready)
 	elseif action == "Confirm" then
-		local inactive: {Player} = {}
-		for _, p in Players:GetPlayers() do
-			if Teams.IsParticipant(p) and p:GetAttribute("HeroChosenRound") ~= current.roundId
-				and not Heroes.ConfirmHighlighted(p,current.roundId) then table.insert(inactive,p) end
-		end
+		local inactive = Heroes.ConfirmHighlights(current.roundId)
 		if #inactive > 0 then cancel(current,now,inactive) end
 	end
 	return action == "Ready"
