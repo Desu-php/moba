@@ -51,7 +51,27 @@ end
 local function advance(dt) pump(now+dt) end
 local function drain() pump(nil) end
 local function warn(_) end
-local Enum={DataStoreRequestType={StandardRead="Read",StandardWrite="Write"}}
+local Enum={DataStoreRequestType={StandardRead="Read",StandardWrite="Write",StandardList="List",StandardRemove="Remove"}}
+local sequence=0
+local function guid()
+	sequence+=1
+	return string.format("%08x-0000-4000-8000-000000000000",sequence)
+end
+local function pages(rows,n)
+	local page={IsFinished=#rows<=n}
+	local start=1
+	function page:GetCurrentPage()
+		local items={}
+		for i=start,math.min(start+n-1,#rows) do table.insert(items,rows[i]) end
+		return items
+	end
+	function page:AdvanceToNextPageAsync()
+		assert(not self.IsFinished)
+		start+=n
+		self.IsFinished=start+n-1>=#rows
+	end
+	return page
+end
 local function storage()
 	table.clear(jobs)
 	now=0
@@ -103,7 +123,55 @@ local function storage()
 		if result then self.data,self.expiration=result,now+ttl end
 		return result
 	end
+	function map:ListItemsAsync(n)
+		local value=self:GetAsync("User_17")
+		return pages(if value then {{key="User_17",value=value}} else {},n)
+	end
 	db.map=map
+	db.lease={}
+	function db.lease:UpdateAsync(key,transform,ttl)
+		if map.offline then error("lease unavailable") end
+		assert(key=="owner")
+		local value=transform(if self.expires and self.expires>now then self.owner else nil)
+		if value then self.owner,self.expires=value,now+ttl end
+		return value
+	end
+	db.outbox={items={},puts=0,removed=0,lists=0}
+	function db.outbox:SetAsync(key,value,ids)
+		if self.offline or db.failedWrites>0 then error("journal offline") end
+		assert(#key<=50 and string.match(key,"^User_"..ids[1].."_") and not self.items[key])
+		self.items[key]=value
+		self.puts+=1
+		if self.lost then self.lost=false;error("stored but response lost") end
+		return "version"
+	end
+	function db.outbox:GetAsync(key,options)
+		assert(options.UseCache==false)
+		if self.offline then error("outbox unavailable") end
+		return self.items[key]
+	end
+	function db.outbox:RemoveAsync(key)
+		if self.offline then error("cleanup unavailable") end
+		self.removed+=1
+		self.items[key]=nil
+		if self.lostCleanup then self.lostCleanup=false;error("cleanup ACK lost") end
+	end
+	function db.outbox:ListKeysAsync(prefix,n,cursor,exclude)
+		assert(prefix=="User_" and exclude and not cursor)
+		if self.offline then error("listing unavailable") end
+		self.lists+=1
+		local list={}
+		for key in self.items do table.insert(list,{KeyName=key}) end
+		table.sort(list,function(a,b) return a.KeyName<b.KeyName end)
+		return pages(list,n)
+	end
+	function db:SetAsync(key,value)
+		assert(string.match(key,"^Health_") and type(value)=="number")
+		self.probes=(self.probes or 0)+1
+		if self.probeDelay then task.wait(self.probeDelay) end
+		if self.failedWrites>0 or self.probeDown then error("write probe unavailable") end
+		return "version"
+	end
 	return db
 end
 local function server(db,studio)
@@ -125,16 +193,33 @@ local function server(db,studio)
 		assert(class=="RemoteEvent");return remote
 	end}
 	local services={Players=players,ReplicatedStorage={Shared=Shared},RunService={IsStudio=function() return studio end},
-		MemoryStoreService={GetHashMap=function(_,name) assert(not studio and name=="ShinobiProfileRelay/v1");return db.map end},
+		HttpService={GenerateGUID=guid},
+		MemoryStoreService={GetHashMap=function(_,name)
+			assert(not studio)
+			if name=="ShinobiProfileSweep/v1" then return db.lease end
+			assert(name=="ShinobiProfileRelay/v1")
+			return db.map
+		end},
 		DataStoreService={
-			GetDataStore=function(_,name) assert(name=="ShinobiProfiles" and not studio);return db end,
-			GetRequestBudgetForRequestType=function(_,kind) assert(kind=="Read" or kind=="Write");return db.budget end,
+			GetDataStore=function(_,name)
+				assert(not studio)
+				if name=="ShinobiMatchJournal" then return db.outbox end
+				assert(name=="ShinobiProfiles")
+				return db
+			end,
+			GetRequestBudgetForRequestType=function(_,kind)
+				assert(kind=="Read" or kind=="Write" or kind=="List" or kind=="Remove")
+				return db.budget
+			end,
 		}}
-	local game={GameId=10,GetService=function(_,id) return assert(services[id]) end}
+	local game={GameId=10,JobId=guid(),GetService=function(_,id) return assert(services[id]) end}
 	function game:BindToClose(f) self.shutdown=f end
 	local script={Parent={RoundContribution=completion}}
 	script.Parent.AccountStore=(function()
 -- MODULE AccountStore
+	end)()
+	script.Parent.AccountRecovery=(function()
+-- MODULE AccountRecovery
 	end)()
 	local service=(function()
 -- MODULE AccountService
@@ -165,7 +250,7 @@ local function server(db,studio)
 		table.insert(s.events,{name=event,payload=payload})
 		if s.brokenObserver then error("telemetry offline") end
 	end)
-	s:join()
+	if not db.empty then s:join() end
 	return s
 end
 local folder={MatchId="m1",RoundId=1,GetAttribute=function(self,key) return self[key] end}
@@ -314,6 +399,8 @@ do
 	assert(recovered:view().coins==120 and recovered:event("Saved")==1)
 	assert(recovered:view().daily[1].value==0 and db.data.history[1].at==1798761600)
 	recovered:leave();drain()
+	assert(recovered.service.metrics().workers==0)
+	recovered:close();drain()
 	assert(next(jobs)==nil)
 	print("PASS shutdown after journal commit, recovery nine days later on a different server, no timer leaks")
 end
@@ -450,6 +537,7 @@ do
 	local s=server(db);drain()
 	hang(db,35,1,false)
 	local relay=slowRelay(db,35)
+	db.outbox.offline=true
 	finish(s);advance(0);s:close();advance(25)
 	assert(s.service.metrics().failures.Shutdown==1 and s:event("Saved")==0 and not s:view().result)
 	assert(relay.calls==1 and not db.map.data and db.writes==0)
@@ -458,6 +546,7 @@ end
 do
 	local db=storage()
 	local s=server(db);drain()
+	db.outbox.offline=true
 	hang(db,35,1,false)
 	finish(s);advance(0);s:close();advance(25)
 	local ttl=db.map.expiration
@@ -466,7 +555,8 @@ do
 	advance(ttl-now)
 	local away=server(db);drain()
 	assert(not db.map:GetAsync("User_17") and away:event("Saved")==0 and away:view().coins==45)
-	print("LIMIT no reader before six-hour relay TTL, no durable grant",21600,db.commits)
+	assert(db.data.accountXP==400 and db.data.coins==45 and not db.data.pending and not next(db.outbox.items))
+	print("LIMIT no active server for entire six-hour relay TTL, no durable grant",21600,db.commits)
 end
 do
 	local db=storage()
@@ -546,6 +636,8 @@ do
 	local _,two=t:event("Loaded")
 	assert(not two.new and not two.trained)
 	s:leave();t:leave();drain()
+	assert(s.service.metrics().workers==0 and t.service.metrics().workers==0)
+	s:close();t:close();drain()
 	assert(next(jobs)==nil)
 	print("PASS atomic first visit marker across teleport, no residual timers")
 end
@@ -557,6 +649,8 @@ do
 	assert(s:view().status=="Unavailable" and s:event("Loaded")==0 and db.writes==0)
 	s:send("Equip","Wind");s:send("Preference","FavoriteHero","Guy",true)
 	s:leave();drain()
+	assert(s.service.metrics().workers==0)
+	s:close();drain()
 	assert(db.data==original and db.writes==0 and next(jobs)==nil)
 	print("PASS future profile schema left untouched, no default on read failure")
 end

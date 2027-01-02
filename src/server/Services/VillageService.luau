@@ -4,6 +4,7 @@ local Physics = game:GetService("PhysicsService")
 local Run = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.VillageLobby)
+local Accounts = require(script.Parent.AccountService)
 local Directory = require(script.Parent.RejoinDirectory)
 local Sizes = require(Shared.Config.MatchSizes)
 local Transport = require(script.Parent.LobbyTransport)
@@ -195,6 +196,9 @@ local function sendHome(group: {Player}, intent: any?)
 end
 
 local function returnGroup(group: {Player}, intent: any?)
+	-- A return to the village is always allowed. A search attached to that
+	-- return (including a retry after a failed teleport) is a new admission.
+	if intent and intent.action == "Search" and not Accounts.canStartRewardedMatch() then intent = nil end
 	for _, p in group do
 		if intent and intent.action == "Search" then
 			describe(p,intent.mode,intent.size,false)
@@ -315,7 +319,7 @@ local function applyIntent(p: Player, intent: any)
 	if intent.action == "ChangeMode" then
 		set(p,"SuggestedMode",if intent.mode == "Arena" then "SingleLane" else "Arena")
 	elseif intent.action == "Search" and typeof(intent.mode) == "string" and typeof(intent.size) == "number"
-		and Queue.validSearch(intent.mode,intent.size,1) then
+		and Queue.validSearch(intent.mode,intent.size,1) and Accounts.canStartRewardedMatch() then
 		if typeof(intent.roster) == "table" and #intent.roster > 1 then
 			if Party.id(p) == "" or not table.find(intent.roster,p.UserId) then return end
 			continuing[p] = {users=intent.roster, deadline=workspace:GetServerTimeNow()+Sizes.Search.PartyGrace}
@@ -426,6 +430,12 @@ local function readyRoot(player: Player): BasePart?
 end
 
 local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?, deadline: number?)
+	-- Also covers a committed batch arriving after the pause and retries of
+	-- an already issued ticket. Training is always an explicit choice.
+	if not training and not Accounts.canStartRewardedMatch() then
+		for _, p in group do Village.release(p) end
+		return
+	end
 	for _,p in group do
 		if not training and users then
 			if p:GetAttribute("QueueStatus")=="Searching" then
@@ -472,6 +482,7 @@ local function cancel(player: Player)
 end
 
 local function validGroup(members: {Player}): boolean
+	if not Accounts.canStartRewardedMatch() then return false end
 	local id = searching[members[1]]
 	if id == nil then return false end
 	for _, member in members do
@@ -559,6 +570,7 @@ local function button(p: Player, action: unknown, mode: unknown, size: unknown, 
 	local status = p:GetAttribute("QueueStatus")
 	local now = workspace:GetServerTimeNow()
 	if now < (nextInput[p] or 0) or typeof(mode)~="string" then return end
+	if action ~= "Practice" and not Accounts.canStartRewardedMatch() then return end
 	if action=="Quick" and status==nil and Queue.validSearch(mode,0,1) then
 		local total=(p:GetAttribute("PartyTotal") :: number?) or 1
 		if not Queue.validSearch(mode,0,total) then
@@ -795,8 +807,19 @@ function Village.update(now: number)
 	pollOffers(now)
 	local players = Players:GetPlayers()
 	set(lobby,"Visitors",#players)
+	local paused = not Accounts.canStartRewardedMatch()
+	set(lobby,"RewardsPaused",paused)
 	local ticket = gathering
 	if ticket then
+		if paused and not ticket.training then
+			-- An in-flight teleport cannot be withdrawn. Close this reservation
+			-- at the destination, including late arrivals, without requeueing it.
+			gathering,arrivalClosed = nil,true
+			for _, p in players do
+				if p:GetAttribute("QueueStatus") == "Gathering" then returnGroup({p}) end
+			end
+			return
+		end
 		local ready: {Player} = {}
 		for _, p in players do
 			if p:GetAttribute("QueueStatus") == "Gathering" and readyRoot(p) then table.insert(ready,p) end
@@ -822,6 +845,17 @@ function Village.update(now: number)
 		return
 	end
 	for _, p in players do
+		if paused then
+			if searching[p] ~= nil then
+				queue:leave(p)
+				Village.observe(p,"Switch","SavePause")
+				Village.release(p)
+			end
+			if p:GetAttribute("SearchAfterLoad") then
+				continuing[p] = nil
+				for _, key in {"SearchAfterLoad","SearchSize","SearchSide"} do set(p,key,nil) end
+			end
+		end
 		if not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") or p:GetAttribute("RejoinBusy") then continue end
 		local root = readyRoot(p)
 		if not root or root.Anchored then continue end
@@ -837,7 +871,7 @@ function Village.update(now: number)
 		for id, pad in Config.Pads do
 			local d = point - pad.Offset
 			if not Queue.inside(d.X,d.Y,d.Z,pad.Radius) then continue end
-			if id == previous or lobby:GetAttribute(id) then
+			if id == previous or lobby:GetAttribute(id) or (paused and not pad.Training) then
 				blocked[p] = id
 			else
 				claim(p,root,id,pad)

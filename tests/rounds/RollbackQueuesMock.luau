@@ -109,6 +109,7 @@ local function server(version, job, private)
 		assert(place == room.PlaceId)
 		table.insert(room.sent, {group=group, options=options, data=options:GetTeleportData()})
 	end
+	room.modules.AccountService = {canStartRewardedMatch=function() return not room.paused end}
 	loaders[version](room, Instance)
 	local village = room.modules.VillageService
 	local cfg = room.ReplicatedStorage.Shared.Config.VillageLobby

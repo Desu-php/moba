@@ -47,6 +47,8 @@ end}
 local loadModule = require
 local function require(m) return if m=="./MatchSizes" then shared.Config.MatchSizes else assert(m) end
 local script = {Parent={RejoinDirectory={window=60},LobbyTransport={arrival=function() return nil end}}}
+local paused=false
+script.Parent.AccountService={canStartRewardedMatch=function() return not paused end}
 shared.Config.VillageLobby = (function()
 -- MODULE VillageLobby
 end)()
@@ -309,3 +311,40 @@ for _,mode in {"SingleLane","Arena"} do
 	reset()
 end
 print("PASS quick remotes: 2 and 4 solo, repeat, circle mix, stale actions, expansion, trio, both practice offers")
+
+-- Fail while a party is waiting. A delayed client request cannot mask the
+-- failure, pin the avatars, or enroll the group when storage recovers.
+a.PartyId,b.PartyId="duo","duo"
+enter(a,"SingleLane6_1"); enter(b,"SingleLane6_3"); step()
+assert(a.QueueCount==2 and b.QueueCount==2)
+paused=true
+step()
+assert(lobby.RewardsPaused and not lobby.SingleLane6_1 and not lobby.SingleLane6_3)
+free(a); free(b)
+a.PartyId,b.PartyId="",""
+now+=1
+for _,mode in {"Any","Arena","SingleLane"} do
+	quick(a,"Quick",mode)
+	free(a)
+end
+for _,seat in {"Arena2_1","SingleLane2_1"} do
+	enter(a,seat); step(); free(a); assert(not lobby[seat])
+end
+service.exit(b,{action="Quick",mode="Arena",size=2})
+service.exit(c,{action="Search",mode="SingleLane",size=2,side="Red"})
+step()
+assert(not b.SearchAfterLoad and not c.SearchAfterLoad and not started)
+free(a);free(b);free(c)
+for mode,size in shared.Config.MatchSizes.Training do
+	enter(d,mode.."Training"); step()
+	assert(started and started.mode==mode and started.training==size and started.group[1]==d)
+	reset()
+end
+enter(a,"Arena2_1");step();free(a)
+paused=false
+step();free(a)
+assert(not lobby.RewardsPaused and not started)
+quick(a,"Quick","Any"); quick(b,"Quick","Any"); step()
+assert(started and started.mode=="Arena" and not started.training)
+reset()
+print("PASS storage pause releases party seats, blocks circles, quick and repeated searches, allows training and explicit resumption")

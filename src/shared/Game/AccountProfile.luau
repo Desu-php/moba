@@ -29,7 +29,7 @@ type Row = {
 export type Data = {
 	version:number, progress:Progress.State, preferences:any, modes:{[string]:Totals},
 	history:{Row}, receipts:{[string]:number}, through:number, stamps:{[string]:number},
-	pending:Batch?, retired:{[string]:number}, sealed:number,
+	pending:Batch?, retired:{[string]:number}, sealed:number, review:{Result}?,
 }
 
 local function counts():Totals
@@ -233,7 +233,18 @@ end
 
 function Profile.commit(raw:any,batch:Batch,owner:number,notices:{Notice}):Data
 	local p=Profile.stage(raw,batch,owner)
-	settle(p,p.pending :: Batch,notices)
+	local pending=p.pending :: Batch
+	-- A legacy pending entry can be the last surviving copy. Once the exact
+	-- ID window is gone, retain its evidence separately from automatic retries.
+	-- Never infer a credit from the timestamp alone or evict unresolved rows.
+	for _,r in pending.matches do
+		if r.at<=p.sealed and not p.receipts[r.id] and not p.retired[r.id] then
+			local review=Profile.merge({matches=p.review or {},changes={}},{matches={r},changes={}},owner)
+			assert(#review.matches<=16,"Review capacity reached")
+			p.review=review.matches
+		end
+	end
+	settle(p,pending,notices)
 	p.pending=nil
 	return p
 end

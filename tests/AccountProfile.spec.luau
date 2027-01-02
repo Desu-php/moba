@@ -100,3 +100,20 @@ rolling.through+=100
 local upgraded=Profile.migrate(rolling)
 assert(upgraded.sealed==rolling.through and next(upgraded.retired)==nil)
 print("PASS bounded 640 identifiers, old replay with original time, mixed v2 watermark")
+
+local uncertain=Profile.stage(current,valley,17)
+local checked=Profile.commit(uncertain,{matches={},changes={}},17,{})
+assert(not checked.pending and checked.review and #checked.review==1)
+assert(checked.review[1].id=="server-a/1" and checked.review[1].at==now)
+local repeated=Profile.commit(checked,valley,17,{})
+assert(repeated.review and #repeated.review==1 and repeated.progress.xp==current.progress.xp)
+assert(repeated.progress.coins==current.progress.coins)
+local public:any=Profile.snapshot(repeated,now,nil,nil)
+assert(public.review==nil)
+for i=2,16 do repeated=Profile.commit(repeated,result("sealed"..i,now,"Arena"),17,{}) end
+assert(not pcall(Profile.commit,repeated,result("overflow",now,"Arena"),17,{}))
+assert(repeated.review and #repeated.review==16)
+local kept=false
+for _,r in repeated.review do if r.id=="server-a/1" and r.at==now then kept=true end end
+assert(kept)
+print("PASS old pending evidence survives sealed window, idempotent review, no credit, overflow keeps prior rows")

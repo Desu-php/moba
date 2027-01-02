@@ -223,7 +223,8 @@ local function shortcuts(gui: ScreenGui, lobby: Instance, player: Player)
 	local function refresh()
 		local count=(player:GetAttribute("PartyTotal") :: number?) or 1
 		arena.Visible,valley.Visible=expanded and count<=8,expanded and count<=5
-		bar.Visible=not player:GetAttribute("QueueStatus") and not player:GetAttribute("RejoinBusy") and count<=8
+		bar.Visible=not lobby:GetAttribute("RewardsPaused") and not player:GetAttribute("QueueStatus")
+			and not player:GetAttribute("RejoinBusy") and count<=8
 		menu.Visible=count<=5
 		quick.Size=if menu.Visible then UDim2.new(.6,-3,1,0) else scale(1,1)
 		I18n.set(quick,if menu.Visible then "Быстрый бой" else "Арена шиноби")
@@ -242,6 +243,7 @@ local function shortcuts(gui: ScreenGui, lobby: Instance, player: Player)
 		end)
 	end
 	for _,attr in {"PartyTotal","QueueStatus","RejoinBusy"} do player:GetAttributeChangedSignal(attr):Connect(refresh) end
+	lobby:GetAttributeChangedSignal("RewardsPaused"):Connect(refresh)
 	refresh()
 	return function():number
 		return if not bar.Visible then 0 elseif expanded then 161 else 108
@@ -375,6 +377,8 @@ function Lobby.Start()
 		local suggested = player:GetAttribute("SuggestedMode")
 		local hint = if player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
 			elseif busy then "В Studio уже идёт матч"
+			elseif lobby:GetAttribute("RewardsPaused") and (not closest or not Config.Pads[closest.wing].Training) then
+				"Сбой сохранения. Доступны тренировки"
 			elseif closest and closest.occupied then "Место занято · выбери свободный круг"
 			elseif closest and not Config.Pads[closest.wing].Training then
 				closest.hint.."  ·  "..(if lobby:GetAttribute("Waiting"..Config.Pads[closest.wing].Mode..Config.Pads[closest.wing].Size)==nil

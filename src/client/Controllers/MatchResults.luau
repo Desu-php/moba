@@ -258,6 +258,7 @@ function UI.mount(state:Instance)
 		local reason = state:GetAttribute("FinishReason")
 		local cancelled = reason=="Cancelled" or reason=="Empty"
 		local training = workspace:GetAttribute("TrainingSize")~=nil
+		local paused = state:GetAttribute("RewardsPaused")==true
 		local showProgress = not cancelled and not training and (arena or state:GetAttribute("MatchMode")=="SingleLane")
 		local extra = if showProgress then 48 else 0
 		if not shown then
@@ -312,11 +313,12 @@ function UI.mount(state:Instance)
 		winners.Size=xy(540,contentHeight)
 		podiumView.CanvasSize=xy(0,math.ceil(contentHeight*resize.Scale))
 		message.Size=board.Size
-		again.Visible=not cancelled and not training
-		quick.Visible=not (cancelled and training)
+		again.Visible=not paused and not cancelled and not training
+		quick.Visible=not paused and not (cancelled and training)
+		replay.Visible=not paused or (training and not cancelled)
 		mode.Visible=training or cancelled
-		local actions={replay}
-		for _,option in {quick,again,mode,village} do
+		local actions: {TextButton}={}
+		for _,option in {replay,quick,again,mode,village} do
 			if option.Visible then table.insert(actions,option) end
 		end
 		local buttonWidth=(body-8*(#actions-1))/#actions
@@ -349,15 +351,18 @@ function UI.mount(state:Instance)
 			(if not arena and not narrow then "   ·   Добито крипов  "..number(own,"MinionKills") else "")
 			else "Итоги матча")
 		message.Visible=cancelled
-		I18n.set(message, if reason=="Empty" then "Соперники не вернулись. Найти новый матч?" else "Не все игроки готовы. Продолжить поиск с теми же настройками?")
+		I18n.set(message, if state:GetAttribute("StartBlocked") then "Старт отменён из-за сбоя сохранения"
+			elseif paused then "Результат не засчитан"
+			elseif reason=="Empty" then "Соперники не вернулись. Найти новый матч?" else "Не все игроки готовы. Продолжить поиск с теми же настройками?")
 		local canReplay = state:GetAttribute("ReplayAvailable")==true
 		local voted = me:GetAttribute("ReplayVoted")==true
-		replay.Active=cancelled or (canReplay and not voted)
+		replay.Active=replay.Visible and (cancelled or (canReplay and not voted))
 		replay.Selectable,replay.AutoButtonColor=replay.Active,replay.Active
 		I18n.set(replay, if cancelled then (if training then "Быстрый бой" else "Продолжить поиск") elseif voted and canReplay then "Готов" else "Реванш")
 		replay.BackgroundColor3=if replay.Active then View.Brass elseif voted and canReplay then green else View.Card
 		replay.TextColor3=if replay.Active or voted and canReplay then View.Ink else muted
-		I18n.set(footer, if cancelled then "Можно сменить режим или вернуться в деревню"
+		I18n.set(footer, if paused then "Сбой сохранения. Доступны тренировки"
+			elseif cancelled then "Можно сменить режим или вернуться в деревню"
 			elseif canReplay then string.format("Реванш   ·   Готовы %d из %d",number(state,"ReplayVotes"),number(state,"ReplayRequired"))
 			else "Состав изменился. Реванш недоступен")
 		local key=width.."/"..#rows.."/"..tostring(arena)

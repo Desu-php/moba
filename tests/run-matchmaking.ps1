@@ -14,6 +14,12 @@ try {
     [IO.File]::WriteAllText($generated,$harness.Replace('-- MODULE CrossServerQueue',$queue))
     & $luau $generated
     if ($LASTEXITCODE -ne 0) { throw 'Cross-server matchmaking failed.' }
+    $admission = Get-Content -Raw -Encoding UTF8 tests/rounds/RewardAdmissionMock.luau
+    $service = Get-Content -Raw -Encoding UTF8 src/server/Services/MatchService.luau
+    $generated = Join-Path (Get-Location).Path 'build/reward-admission.generated.luau'
+    [IO.File]::WriteAllText($generated,$admission.Replace('-- MODULE MatchService',$service))
+    & $luau $generated
+    if ($LASTEXITCODE -ne 0) { throw 'Reward admission failed.' }
     if ($CompareWithBaseline) {
         $baseline = git show e907e49b270379c8c76b6f449532a8101eea8bbb:src/shared/Game/Matchmaking.luau
         if ($LASTEXITCODE -ne 0) { throw 'Baseline e907e49 not available in this clone.' }

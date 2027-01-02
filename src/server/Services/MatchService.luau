@@ -44,6 +44,7 @@ local Directory = require(script.Parent.RejoinDirectory)
 local Reconnect = require(script.Parent.ReconnectState)
 local World = require(script.Parent.RoundWorld)
 local Results = require(script.Parent.RoundResults)
+local Accounts = require(script.Parent.AccountService)
 local Analytics = require(script.Parent.GameAnalytics)
 local draft: Rules.Draft? = nil
 local waiting = false
@@ -128,12 +129,17 @@ local function full(): boolean
 end
 
 local function votes(replica: Folder): number
+	local paused = not Accounts.canStartRewardedMatch()
+	local blocked = paused and workspace:GetAttribute("TrainingSize") == nil
+	replica:SetAttribute("RewardsPaused",paused)
 	local count = 0
 	for _, player in Players:GetPlayers() do
-		if Teams.IsParticipant(player) and player:GetAttribute("ReplayVoted") then count += 1 end
+		if Teams.IsParticipant(player) and player:GetAttribute("ReplayVoted") then
+			if blocked then player:SetAttribute("ReplayVoted",nil) else count += 1 end
+		end
 	end
 	local reason = replica:GetAttribute("FinishReason")
-	local available = reason ~= "Cancelled" and reason ~= "Empty" and full()
+	local available = not blocked and reason ~= "Cancelled" and reason ~= "Empty" and full()
 	replica:SetAttribute("ReplayAvailable",available)
 	replica:SetAttribute("ReplayVotes",count)
 	replica:SetAttribute("ReplayRequired",Teams.ExpectedPlayers())
@@ -350,7 +356,7 @@ function MatchService.Start(arrivals: {Player}?)
 		assert(Rules.reset(initial))
 		Directory.reset()
 		draft = nil
-		for _, key in {"MatchMode","ReplayVotes","ReplayRequired","ReplayAvailable","FinishReason","ResultsEnds"} do
+		for _, key in {"MatchMode","ReplayVotes","ReplayRequired","ReplayAvailable","RewardsPaused","StartBlocked","FinishReason","ResultsEnds"} do
 			replicated:SetAttribute(key,nil)
 		end
 		Analytics.reset()
@@ -371,6 +377,10 @@ function MatchService.Start(arrivals: {Player}?)
 			return
 		end
 		if initial.phase ~= "Finished" or workspace:GetServerTimeNow() >= ((replicated:GetAttribute("ResultsEnds") :: number?) or 0) then return end
+		-- A cached screen or a forged action must not bypass a pause. Quick
+		-- starts a competitive search even when sent from training results.
+		if (action=="Quick" or action=="Search" or (action=="Replay" and workspace:GetAttribute("TrainingSize")==nil))
+			and not Accounts.canStartRewardedMatch() then return end
 		if action == "Replay" then
 			if p:GetAttribute("ReplayVoted") or not full() or not replicated:GetAttribute("ReplayAvailable") then return end
 			p:SetAttribute("ReplayVoted",true)
@@ -400,7 +410,8 @@ function MatchService.Start(arrivals: {Player}?)
 		if live and current.phase == "Finished" then
 			if Teams.Count() == 0 or now >= ((replicated:GetAttribute("ResultsEnds") :: number?) or math.huge) then
 				reset(false)
-			elseif not full() and replicated:GetAttribute("ReplayAvailable") then votes(replicated) end
+			elseif replicated:GetAttribute("RewardsPaused") ~= (not Accounts.canStartRewardedMatch())
+				or (not full() and replicated:GetAttribute("ReplayAvailable")) then votes(replicated) end
 			return
 		end
 		if live and current.phase == "InProgress" then
@@ -424,6 +435,13 @@ function MatchService.Start(arrivals: {Player}?)
 		local eligible = if ready then Teams.Count() else 0
 		local heroesReady = not live
 		if live and ready and current.phase ~= "InProgress" then
+			-- Last check on the destination, including the preparation window.
+			-- Do not interrupt combat or the reconnect window of a running match.
+			if workspace:GetAttribute("TrainingSize")==nil and not Accounts.canStartRewardedMatch() then
+				replicated:SetAttribute("StartBlocked",true)
+				cancel(current,now)
+				return
+			end
 			heroesReady = draftReady(current,replicated,now)
 			if current.phase == "Finished" then return end
 			-- Keep the draft on screen while a confirmed player reconnects.

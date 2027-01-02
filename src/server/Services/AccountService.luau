@@ -9,6 +9,7 @@ local Progress=require(Storage.Shared.Game.AccountProgress)
 local Preferences=require(Storage.Shared.Game.AccountPreferences)
 local Completion=require(script.Parent.RoundContribution)
 local Store=require(script.Parent.AccountStore)
+local Recovery=require(script.Parent.AccountRecovery)
 local Service={}
 export type Entry=Profile.Entry
 type Observer=(Player,string,any)->()
@@ -19,6 +20,7 @@ type Session={
 	lastRead:number, lastEquip:number, lastEdit:number, tokens:number, tokenTime:number,
 	match:string?, epoch:number?, ineligible:boolean, preferences:any,
 	refresh:thread?, notified:boolean, nextSave:number, urgent:boolean,
+	ticket:string?, rescue:thread?, lastAttempt:number,
 }
 
 local sessions:{[number]:Session}={}
@@ -37,6 +39,7 @@ local function session(id:number):Session
 			busy=false,read=false,due=math.huge,failed=false,loaded=-math.huge,retrying=false,
 			lastRead=-math.huge,lastEquip=-math.huge,lastEdit=0,tokens=30,tokenTime=os.clock(),
 			match=nil,epoch=nil,ineligible=false,preferences=nil,refresh=nil,notified=false,nextSave=-math.huge,urgent=false,
+			ticket=nil,rescue=nil,lastAttempt=0,
 		}
 	end
 	return sessions[id]
@@ -47,6 +50,20 @@ local function queued(s:Session):boolean
 end
 
 local function dirty(s:Session):boolean return s.sending~=nil or queued(s) end
+
+local overloaded=false
+local function pressure()
+	local waiting,owners=0,0
+	for _,s in sessions do
+		local n=#s.pending.matches+(if s.sending then #s.sending.matches else 0)
+		if n>0 then waiting+=n;owners+=1 end
+	end
+	overloaded=waiting>=20 and owners>=2
+end
+
+function Service.canStartRewardedMatch():boolean
+	return not closing and not overloaded and Recovery.available()
+end
 
 local function emit(s:Session,event:string,payload:any)
 	local callback,player=observer,s.player
@@ -67,12 +84,30 @@ end
 -- Server diagnostics only. No per-user information or unbounded event log.
 function Service.metrics()
 	local waiting,durable,workers=0,0,0
+	local unconfirmed,oldest,temporary,indexed,retries=0,0,0,0,0
+	local function count(write:Profile.Batch)
+		for _,result in write.matches do
+			unconfirmed+=1
+			oldest=math.max(oldest,os.time()-result.at)
+		end
+		for _,change in write.changes do
+			unconfirmed+=1
+			oldest=math.max(oldest,os.time()-change.at)
+		end
+	end
 	for _,s in sessions do
+		count(s.pending)
+		if s.sending then count(s.sending) end
+		if s.relayed then temporary+=1 end
+		if s.ticket then indexed+=1 end
 		if dirty(s) then waiting+=1 end
 		if s.journaled and not queued(s) then durable+=1 end
 		if s.busy then workers+=1 end
 	end
-	return {waiting=waiting,durable=durable,workers=workers,failures=table.clone(failures)}
+	for _,stage in {"Budget","Journal","Profile"} do retries+=failures[stage] or 0 end
+	return {waiting=waiting,durable=durable,workers=workers,failures=table.clone(failures),
+		unconfirmed=unconfirmed,oldestSeconds=oldest,temporary=temporary,indexed=indexed,retries=retries,
+		recovery=Recovery.metrics(),rewardedStarts=Service.canStartRewardedMatch()}
 end
 
 local function publish(s:Session)
@@ -120,27 +155,45 @@ local function load(s:Session)
 	confirm(s,data)
 end
 
-local function flush(s:Session)
+local function flush(s:Session,attempt:number)
 	if queued(s) then
 		s.sending=Profile.merge(s.sending,s.pending,s.id)
+		-- A previous immutable ticket remains discoverable until its own ACK.
+		s.ticket=nil
 		s.pending,s.due=batch(),math.huge
 		s.journaled=false
 	end
 	local write=assert(s.sending)
 	if not s.journaled then
-		Store.stage(s.id,write)
-		s.journaled=true
+		if not Studio and #write.matches>0 and not s.ticket then
+			local ok,key=pcall(Store.prepare,s.id,write)
+			if ok then s.ticket=key
+			elseif key=="Budget" then error("Budget",0)
+			else failure(s,"Index",attempt) end
+		end
+		-- With no ticket a standalone stage could become undiscoverable.
+		-- In that case commit journals and settles in ONE profile UpdateAsync.
+		if s.ticket or Studio or #write.matches==0 then
+			Store.stage(s.id,write)
+			s.journaled=true
+		end
 	end
 	local data,notices=Store.commit(s.id,write)
+	local ticket=s.ticket
+	s.ticket=nil
 	s.sending,s.journaled,s.refreshRelayAt=nil,false,0
+	if #write.matches>0 then pressure() end
 	-- Three edits may burst after an idle period. Sustained cosmetic/settings
 	-- traffic costs two writes per eight seconds, leaving headroom for results.
 	s.nextSave=math.max(s.nextSave,os.clock()-16)+8
 	confirm(s,data)
 	for _,notice in notices do emit(s,notice.event,notice.payload) end
+	local acknowledged=Recovery.confirmed(data,write)
+	if not acknowledged then failure(s,"Review",1) end
+	if ticket and acknowledged and not pcall(Store.remove,ticket) then failure(s,"Cleanup",1) end
 	if s.relayed then
 		s.relayed=nil
-		if not pcall(Store.clear,s.id,write) then failure(s,"Cleanup",1) end
+		if acknowledged and not pcall(Store.clear,s.id,write) then failure(s,"Cleanup",1) end
 	end
 end
 
@@ -165,7 +218,7 @@ local function backup(s:Session,attempt:number)
 	local write=if s.journaled then nil else s.sending
 	-- A blocked load, journal or commit can have more results waiting behind
 	-- it. Snapshot those too, without changing the worker's in-flight batch.
-	if closing and queued(s) then
+	if queued(s) then
 		local valid,snapshot=pcall(Profile.merge,write,s.pending,s.id)
 		if not valid then failure(s,"Relay",attempt);return end
 		write=snapshot
@@ -179,10 +232,25 @@ local function backup(s:Session,attempt:number)
 		failure(s,"Relay",attempt)
 	elseif dirty(s) then
 		s.refreshRelayAt,s.relayed=os.clock()+delay,write
-	elseif not pcall(Store.clear,s.id,write) then
+	elseif s.profile and Recovery.confirmed(s.profile,write) and not pcall(Store.clear,s.id,write) then
 		-- Durable commit finished first. Compare-and-clear preserves newer mail.
 		failure(s,"Cleanup",1)
 	end
+end
+
+local function watchdog(s:Session)
+	if Studio or closing then return end
+	if s.rescue then task.cancel(s.rescue) end
+	local checks=0
+	local function check()
+		if closing or not dirty(s) then s.rescue=nil;return end
+		checks+=1
+		-- Keep the timer separate from either yielding provider. At most one
+		-- relay call for this profile can be in flight at any time.
+		if not s.relaying and os.clock()-s.lastAttempt>=1 then task.defer(backup,s,checks) end
+		s.rescue=task.delay(5,check)
+	end
+	s.rescue=task.delay(1,check)
 end
 
 local function run(s:Session)
@@ -196,8 +264,9 @@ local function run(s:Session)
 		end
 		s.urgent=false
 		if not write then s.read=false end
+		s.lastAttempt=os.clock()
 		local ok,err=pcall(function():string?
-			if write then flush(s) else load(s) end
+			if write then flush(s,attempts+1) else load(s) end
 			return nil
 		end)
 		if ok then attempts=0;continue end
@@ -207,7 +276,8 @@ local function run(s:Session)
 		failure(s,stage,attempts)
 		if dirty(s) then
 			if not s.retrying then s.retrying=true;publish(s) end
-			backup(s,attempts)
+			-- A stalled emergency provider must not prevent the primary retry.
+			task.defer(backup,s,attempts)
 		elseif attempts>=4 or not s.player or closing then
 			s.failed=true
 			publish(s)
@@ -226,7 +296,11 @@ local function run(s:Session)
 		end
 	end
 	s.busy=false
-	if not s.player and (not dirty(s) or (s.journaled and not queued(s))) then sessions[s.id]=nil end
+	if s.rescue then task.cancel(s.rescue);s.rescue=nil end
+	if not s.player and (not dirty(s) or (s.journaled and not queued(s))) then
+		sessions[s.id]=nil
+		if overloaded then pressure() end
+	end
 end
 
 local function schedule(s:Session)
@@ -329,14 +403,22 @@ function Service.finish(folder:Folder,mode:string,reason:string,entries:{Entry})
 			table.insert(current.pending.matches,{id=id,mode=mode,at=at,entry=table.clone(entry)})
 			current.due,current.urgent=0,true
 			schedule(current)
+			-- Do not depend on BindToClose or a DataStore timeout. Also cover
+			-- a second result behind a stalled read, save or cosmetic action.
+			watchdog(current)
 			emit(current,"Queued",{id=id,mode=mode})
 		end
 		publish(current)
 	end
+	pressure()
 end
 
 function Service.start(onEvent:Observer?)
 	observer=onEvent
+	Recovery.start(function(id:number)
+		local s=sessions[id]
+		return s~=nil and s.busy and os.clock()-s.lastAttempt<45
+	end)
 	remote.Name="Account"
 	remote.OnServerEvent:Connect(request)
 	Players.PlayerAdded:Connect(join)
@@ -352,10 +434,14 @@ function Service.start(onEvent:Observer?)
 	remote.Parent=Storage
 	game:BindToClose(function()
 		closing=true
+		Recovery.stop()
 		deadline=os.clock()+25
 		local checkAt=os.clock()+1
 		local checks=0
-		for _,s in sessions do cancelRefresh(s) end
+		for _,s in sessions do
+			cancelRefresh(s)
+			if s.rescue then task.cancel(s.rescue);s.rescue=nil end
+		end
 		repeat
 			local count=0
 			local check=os.clock()>=checkAt

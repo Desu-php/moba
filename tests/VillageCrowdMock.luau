@@ -7,6 +7,7 @@ local task = {spawn=function(fn,...) fn(...) end, wait=noop}
 task.defer=task.spawn
 -- SHARED_FIXTURE
 local departures, records, reads, writes = {}, {}, 0, 0
+local pauseAfterCommit=false
 local transport = script.Parent.LobbyTransport
 transport.returnToVillage = function() error("visitor bounced back") end
 transport.depart = function(mode,group,fail,users,reservation,training,expires)
@@ -22,6 +23,7 @@ function game.MemoryStoreService:GetHashMap()
 		assert(key=="All")
 		writes+=1
 		records[key]=update(records[key])
+		if pauseAfterCommit then paused=true end
 		return records[key]
 	end}
 end
@@ -203,6 +205,16 @@ if not studio then
 	assert(resumed.users==valley.users and resumed.expires==valley.expires and last.QueueSide=="Red")
 	remotes.Leave(last,"Retry",token)
 	resumed.fail(last)
+	local player=players.list[1]
+	arena.fail(player)
+	local retry=assert(player.QueueRetry)
+	departures.Arena=nil
+	paused=true
+	assert(now<arena.expires)
+	remotes.Leave(player,"Retry",retry)
+	assert(not departures.Arena and not player.QueueStatus and not player.QueueRetry and not player.Character.HumanoidRootPart.Anchored)
+	print("PASS paused server rejects retry of a still-valid issued ticket and releases visitor")
+	paused=false
 	now=resumed.expires
 	remotes.Leave(last,"Retry",last.QueueRetry)
 	step()
@@ -210,6 +222,20 @@ if not studio then
 	remotes.Leave(last)
 	assert(not last.QueueStatus and not last.QueueSide)
 	print("PASS single-member retry, exact manifest, deadline falls back to search on original team")
+	-- The reservation has already committed when the losing server receives
+	-- the reply. Its local group must not be teleported by a stale callback.
+	stand(13,"Arena2_1")
+	stand(14,"Arena2_2")
+	pauseAfterCommit=true
+	now+=3
+	step()
+	assert(paused and not departures.Arena)
+	step()
+	for _,i in {12,13,14} do
+		local p=players.list[i]
+		assert(not p.QueueStatus and not p.QueuePad and not p.Character.HumanoidRootPart.Anchored)
+	end
+	print("PASS late queue commit after pause cannot dispatch either local group")
 else
 	step()
 	local function checkMatch()

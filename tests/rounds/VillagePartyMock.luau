@@ -217,6 +217,7 @@ local function adapter(game)
 		Game={VillageQueue=require("../src/shared/Game/VillageQueue")}}
 	game.ReplicatedStorage = {WaitForChild=function() return shared end}
 	local script = {Parent={
+		AccountService={canStartRewardedMatch=function() return not game.paused end},
 		VillageParty=game.party,
 		RejoinDirectory={window=60,lookup=function(p)
 			p.reads=(p.reads or 0)+1
@@ -460,6 +461,33 @@ now+=36
 gather.update(now)
 assert(#sent==2)
 print("PASS missing arrival stops gathering, same reservation cannot start a second lobby")
+
+do
+	local reserved=village("Paused","match-2")
+	local first=reserved:add(821)
+	first.ticket="match-2"
+	local receiver,_,back=adapter(reserved)
+	assert(first.QueueStatus=="Gathering")
+	reserved.paused=true
+	receiver.update(now)
+	assert(#back==1 and not back[1].intent and first.QueueStatus=="Departing")
+	reserved.paused=false
+	local late=reserved:add(9999)
+	late.ticket="match-2"
+	late.GetJoinData=first.GetJoinData
+	late.SetAttribute=first.SetAttribute
+	receiver.enter(late)
+	assert(late.QueueStatus=="Departing" and #back==2 and not back[2].intent)
+	local hub=village("PausedHub")
+	hub.paused=true
+	local visitor=hub:add(822)
+	visitor.route={mode="Arena",expires=now+60,nonce="live"}
+	local returnService=adapter(hub)
+	returnService.update(now)
+	hub.remotes.Rejoin(visitor)
+	assert(#hub.rejoins==1 and hub.rejoins[1].route.nonce=="live")
+	print("PASS storage pause closes gathering ticket, returns late arrival without search and preserves live reconnect")
+end
 
 local leader,remote=village("Local"),village("Other")
 local owner=leader:add(99,"retryParty")

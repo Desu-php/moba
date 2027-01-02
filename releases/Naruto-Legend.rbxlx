@@ -4229,7 +4229,8 @@ local function shortcuts(gui: ScreenGui, lobby: Instance, player: Player)
 	local function refresh()
 		local count=(player:GetAttribute("PartyTotal") :: number?) or 1
 		arena.Visible,valley.Visible=expanded and count<=8,expanded and count<=5
-		bar.Visible=not player:GetAttribute("QueueStatus") and not player:GetAttribute("RejoinBusy") and count<=8
+		bar.Visible=not lobby:GetAttribute("RewardsPaused") and not player:GetAttribute("QueueStatus")
+			and not player:GetAttribute("RejoinBusy") and count<=8
 		menu.Visible=count<=5
 		quick.Size=if menu.Visible then UDim2.new(.6,-3,1,0) else scale(1,1)
 		I18n.set(quick,if menu.Visible then "Быстрый бой" else "Арена шиноби")
@@ -4248,6 +4249,7 @@ local function shortcuts(gui: ScreenGui, lobby: Instance, player: Player)
 		end)
 	end
 	for _,attr in {"PartyTotal","QueueStatus","RejoinBusy"} do player:GetAttributeChangedSignal(attr):Connect(refresh) end
+	lobby:GetAttributeChangedSignal("RewardsPaused"):Connect(refresh)
 	refresh()
 	return function():number
 		return if not bar.Visible then 0 elseif expanded then 161 else 108
@@ -4381,6 +4383,8 @@ function Lobby.Start()
 		local suggested = player:GetAttribute("SuggestedMode")
 		local hint = if player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
 			elseif busy then "В Studio уже идёт матч"
+			elseif lobby:GetAttribute("RewardsPaused") and (not closest or not Config.Pads[closest.wing].Training) then
+				"Сбой сохранения. Доступны тренировки"
 			elseif closest and closest.occupied then "Место занято · выбери свободный круг"
 			elseif closest and not Config.Pads[closest.wing].Training then
 				closest.hint.."  ·  "..(if lobby:GetAttribute("Waiting"..Config.Pads[closest.wing].Mode..Config.Pads[closest.wing].Size)==nil
@@ -50549,6 +50553,7 @@ function UI.mount(state:Instance)
 		local reason = state:GetAttribute("FinishReason")
 		local cancelled = reason=="Cancelled" or reason=="Empty"
 		local training = workspace:GetAttribute("TrainingSize")~=nil
+		local paused = state:GetAttribute("RewardsPaused")==true
 		local showProgress = not cancelled and not training and (arena or state:GetAttribute("MatchMode")=="SingleLane")
 		local extra = if showProgress then 48 else 0
 		if not shown then
@@ -50603,11 +50608,12 @@ function UI.mount(state:Instance)
 		winners.Size=xy(540,contentHeight)
 		podiumView.CanvasSize=xy(0,math.ceil(contentHeight*resize.Scale))
 		message.Size=board.Size
-		again.Visible=not cancelled and not training
-		quick.Visible=not (cancelled and training)
+		again.Visible=not paused and not cancelled and not training
+		quick.Visible=not paused and not (cancelled and training)
+		replay.Visible=not paused or (training and not cancelled)
 		mode.Visible=training or cancelled
-		local actions={replay}
-		for _,option in {quick,again,mode,village} do
+		local actions: {TextButton}={}
+		for _,option in {replay,quick,again,mode,village} do
 			if option.Visible then table.insert(actions,option) end
 		end
 		local buttonWidth=(body-8*(#actions-1))/#actions
@@ -50640,15 +50646,18 @@ function UI.mount(state:Instance)
 			(if not arena and not narrow then "   ·   Добито крипов  "..number(own,"MinionKills") else "")
 			else "Итоги матча")
 		message.Visible=cancelled
-		I18n.set(message, if reason=="Empty" then "Соперники не вернулись. Найти новый матч?" else "Не все игроки готовы. Продолжить поиск с теми же настройками?")
+		I18n.set(message, if state:GetAttribute("StartBlocked") then "Старт отменён из-за сбоя сохранения"
+			elseif paused then "Результат не засчитан"
+			elseif reason=="Empty" then "Соперники не вернулись. Найти новый матч?" else "Не все игроки готовы. Продолжить поиск с теми же настройками?")
 		local canReplay = state:GetAttribute("ReplayAvailable")==true
 		local voted = me:GetAttribute("ReplayVoted")==true
-		replay.Active=cancelled or (canReplay and not voted)
+		replay.Active=replay.Visible and (cancelled or (canReplay and not voted))
 		replay.Selectable,replay.AutoButtonColor=replay.Active,replay.Active
 		I18n.set(replay, if cancelled then (if training then "Быстрый бой" else "Продолжить поиск") elseif voted and canReplay then "Готов" else "Реванш")
 		replay.BackgroundColor3=if replay.Active then View.Brass elseif voted and canReplay then green else View.Card
 		replay.TextColor3=if replay.Active or voted and canReplay then View.Ink else muted
-		I18n.set(footer, if cancelled then "Можно сменить режим или вернуться в деревню"
+		I18n.set(footer, if paused then "Сбой сохранения. Доступны тренировки"
+			elseif cancelled then "Можно сменить режим или вернуться в деревню"
 			elseif canReplay then string.format("Реванш   ·   Готовы %d из %d",number(state,"ReplayVotes"),number(state,"ReplayRequired"))
 			else "Состав изменился. Реванш недоступен")
 		local key=width.."/"..#rows.."/"..tostring(arena)
@@ -54478,6 +54487,8 @@ local entries: {[string]:string} = {
 	["Пати больше вместимости деревни"] = "Party too large for the village|El grupo no cabe en la aldea|O grupo não cabe na vila|Groupe trop grand pour le village|Gruppe zu groß für das Dorf|Gruppo troppo grande per il villaggio|Grupa nie mieści się w wiosce|Grup köy için fazla büyük|Grup terlalu besar untuk desa|Nhóm quá đông so với sức chứa của làng|ปาร์ตี้ใหญ่เกินกว่าหมู่บ้านจะรับได้|里の定員を超えています|파티가 마을 정원을 초과합니다|小队人数超过村庄上限|小隊人數超過村莊上限|الفريق أكبر من سعة القرية|दल गाँव की क्षमता से बड़ा है",
 	["Пати в другой деревне"] = "Party in another village|Grupo en otra aldea|Grupo em outra vila|Groupe dans un autre village|Gruppe in einem anderen Dorf|Gruppo in un altro villaggio|Grupa w innej wiosce|Grup başka bir köyde|Grup di desa lain|Nhóm ở làng khác|ปาร์ตี้อยู่หมู่บ้านอื่น|パーティーは別の里にいます|파티가 다른 마을에 있습니다|小队在其他村庄|小隊在其他村莊|الفريق في قرية أخرى|दल दूसरे गाँव में है",
 	["Проверяем состав пати…"] = "Checking party members…|Revisando el grupo…|Verificando o grupo…|Vérification du groupe…|Gruppe wird geprüft…|Verifica del gruppo…|Sprawdzanie grupy…|Grup üyeleri kontrol ediliyor…|Memeriksa anggota grup…|Đang kiểm tra nhóm…|กำลังตรวจสอบปาร์ตี้…|パーティー確認中…|파티 확인 중…|正在检查小队成员…|正在檢查小隊成員…|نتحقق من أعضاء الفريق…|दल के सदस्यों की जाँच जारी…",
+	["Сбой сохранения. Доступны тренировки"] = "Save error. Training is available|Error al guardar. Puedes entrenar|Erro ao salvar. Treino disponível|Échec de sauvegarde. Entraînement disponible|Speicherfehler. Training verfügbar|Errore di salvataggio. Puoi allenarti|Błąd zapisu. Trening jest dostępny|Kayıt hatası. Antrenman açık|Gagal menyimpan. Latihan tersedia|Lỗi lưu. Vẫn có thể luyện tập|บันทึกล้มเหลว ยังฝึกซ้อมได้|保存エラー。練習は可能です|저장 오류. 훈련은 가능합니다|保存异常，仍可训练|儲存異常，仍可訓練|تعذّر الحفظ. التدريب متاح|सेव करने में समस्या। अभ्यास उपलब्ध है",
+	["Старт отменён из-за сбоя сохранения"] = "Match cancelled due to a save error|Partida cancelada por un error al guardar|Partida cancelada por erro ao salvar|Match annulé à cause d’une erreur de sauvegarde|Spiel wegen Speicherfehler abgesagt|Partita annullata per un errore di salvataggio|Mecz odwołany z powodu błędu zapisu|Kayıt hatası nedeniyle maç iptal edildi|Pertandingan dibatalkan karena gagal menyimpan|Đã hủy trận do lỗi lưu|ยกเลิกการแข่งเนื่องจากบันทึกล้มเหลว|保存エラーのため試合を中止しました|저장 오류로 경기가 취소되었습니다|因保存异常，比赛已取消|因儲存異常，比賽已取消|أُلغيت المباراة بسبب تعذّر الحفظ|सेव करने में समस्या के कारण मैच रद्द हुआ",
 	["Не удалось перейти на сервер"] = "Couldn’t join the server|No se pudo entrar al servidor|Falha ao entrar no servidor|Connexion au serveur impossible|Serverbeitritt fehlgeschlagen|Accesso al server non riuscito|Nie udało się dołączyć do serwera|Sunucuya bağlanılamadı|Gagal masuk ke server|Không thể vào máy chủ|เข้าเซิร์ฟเวอร์ไม่สำเร็จ|サーバーに参加できませんでした|서버 입장 실패|无法加入服务器|無法加入伺服器|تعذّر دخول الخادم|सर्वर से जुड़ नहीं पाए",
 	["Не удалось вернуться в матч"] = "Couldn’t rejoin the match|No se pudo volver a la partida|Falha ao voltar à partida|Impossible de rejoindre la partie|Rückkehr ins Match fehlgeschlagen|Rientro in partita non riuscito|Nie udało się wrócić do meczu|Maça dönülemedi|Gagal kembali ke laga|Không thể vào lại trận|กลับเข้าแมตช์ไม่สำเร็จ|試合に戻れませんでした|대전 복귀 실패|无法返回对局|無法返回對戰|تعذّرت العودة للمباراة|मैच में लौट नहीं पाए",
 	["Пати выбрала разные форматы"] = "Party members chose different formats|El grupo eligió formatos distintos|O grupo escolheu formatos diferentes|Le groupe a choisi différents formats|Die Gruppe hat verschiedene Formate gewählt|Il gruppo ha scelto formati diversi|Grupa wybrała różne formaty|Grup farklı formatlar seçti|Anggota grup memilih format berbeda|Tổ đội đã chọn các thể thức khác nhau|สมาชิกปาร์ตี้เลือกรูปแบบต่างกัน|パーティーの対戦形式が違います|파티원이 서로 다른 형식을 선택했습니다|队员选择的赛制不同|隊員選擇的賽制不同|اختار أعضاء المجموعة صيغًا مختلفة|पार्टी ने अलग-अलग प्रारूप चुने हैं",
@@ -72593,7 +72604,7 @@ type Row = {
 export type Data = {
 	version:number, progress:Progress.State, preferences:any, modes:{[string]:Totals},
 	history:{Row}, receipts:{[string]:number}, through:number, stamps:{[string]:number},
-	pending:Batch?, retired:{[string]:number}, sealed:number,
+	pending:Batch?, retired:{[string]:number}, sealed:number, review:{Result}?,
 }
 
 local function counts():Totals
@@ -72797,7 +72808,18 @@ end
 
 function Profile.commit(raw:any,batch:Batch,owner:number,notices:{Notice}):Data
 	local p=Profile.stage(raw,batch,owner)
-	settle(p,p.pending :: Batch,notices)
+	local pending=p.pending :: Batch
+	-- A legacy pending entry can be the last surviving copy. Once the exact
+	-- ID window is gone, retain its evidence separately from automatic retries.
+	-- Never infer a credit from the timestamp alone or evict unresolved rows.
+	for _,r in pending.matches do
+		if r.at<=p.sealed and not p.receipts[r.id] and not p.retired[r.id] then
+			local review=Profile.merge({matches=p.review or {},changes={}},{matches={r},changes={}},owner)
+			assert(#review.matches<=16,"Review capacity reached")
+			p.review=review.matches
+		end
+	end
+	settle(p,pending,notices)
 	p.pending=nil
 	return p
 end
@@ -85283,6 +85305,7 @@ local Directory = require(script.Parent.RejoinDirectory)
 local Reconnect = require(script.Parent.ReconnectState)
 local World = require(script.Parent.RoundWorld)
 local Results = require(script.Parent.RoundResults)
+local Accounts = require(script.Parent.AccountService)
 local Analytics = require(script.Parent.GameAnalytics)
 local draft: Rules.Draft? = nil
 local waiting = false
@@ -85367,12 +85390,17 @@ local function full(): boolean
 end
 
 local function votes(replica: Folder): number
+	local paused = not Accounts.canStartRewardedMatch()
+	local blocked = paused and workspace:GetAttribute("TrainingSize") == nil
+	replica:SetAttribute("RewardsPaused",paused)
 	local count = 0
 	for _, player in Players:GetPlayers() do
-		if Teams.IsParticipant(player) and player:GetAttribute("ReplayVoted") then count += 1 end
+		if Teams.IsParticipant(player) and player:GetAttribute("ReplayVoted") then
+			if blocked then player:SetAttribute("ReplayVoted",nil) else count += 1 end
+		end
 	end
 	local reason = replica:GetAttribute("FinishReason")
-	local available = reason ~= "Cancelled" and reason ~= "Empty" and full()
+	local available = not blocked and reason ~= "Cancelled" and reason ~= "Empty" and full()
 	replica:SetAttribute("ReplayAvailable",available)
 	replica:SetAttribute("ReplayVotes",count)
 	replica:SetAttribute("ReplayRequired",Teams.ExpectedPlayers())
@@ -85589,7 +85617,7 @@ function MatchService.Start(arrivals: {Player}?)
 		assert(Rules.reset(initial))
 		Directory.reset()
 		draft = nil
-		for _, key in {"MatchMode","ReplayVotes","ReplayRequired","ReplayAvailable","FinishReason","ResultsEnds"} do
+		for _, key in {"MatchMode","ReplayVotes","ReplayRequired","ReplayAvailable","RewardsPaused","StartBlocked","FinishReason","ResultsEnds"} do
 			replicated:SetAttribute(key,nil)
 		end
 		Analytics.reset()
@@ -85610,6 +85638,10 @@ function MatchService.Start(arrivals: {Player}?)
 			return
 		end
 		if initial.phase ~= "Finished" or workspace:GetServerTimeNow() >= ((replicated:GetAttribute("ResultsEnds") :: number?) or 0) then return end
+		-- A cached screen or a forged action must not bypass a pause. Quick
+		-- starts a competitive search even when sent from training results.
+		if (action=="Quick" or action=="Search" or (action=="Replay" and workspace:GetAttribute("TrainingSize")==nil))
+			and not Accounts.canStartRewardedMatch() then return end
 		if action == "Replay" then
 			if p:GetAttribute("ReplayVoted") or not full() or not replicated:GetAttribute("ReplayAvailable") then return end
 			p:SetAttribute("ReplayVoted",true)
@@ -85639,7 +85671,8 @@ function MatchService.Start(arrivals: {Player}?)
 		if live and current.phase == "Finished" then
 			if Teams.Count() == 0 or now >= ((replicated:GetAttribute("ResultsEnds") :: number?) or math.huge) then
 				reset(false)
-			elseif not full() and replicated:GetAttribute("ReplayAvailable") then votes(replicated) end
+			elseif replicated:GetAttribute("RewardsPaused") ~= (not Accounts.canStartRewardedMatch())
+				or (not full() and replicated:GetAttribute("ReplayAvailable")) then votes(replicated) end
 			return
 		end
 		if live and current.phase == "InProgress" then
@@ -85663,6 +85696,13 @@ function MatchService.Start(arrivals: {Player}?)
 		local eligible = if ready then Teams.Count() else 0
 		local heroesReady = not live
 		if live and ready and current.phase ~= "InProgress" then
+			-- Last check on the destination, including the preparation window.
+			-- Do not interrupt combat or the reconnect window of a running match.
+			if workspace:GetAttribute("TrainingSize")==nil and not Accounts.canStartRewardedMatch() then
+				replicated:SetAttribute("StartBlocked",true)
+				cancel(current,now)
+				return
+			end
 			heroesReady = draftReady(current,replicated,now)
 			if current.phase == "Finished" then return end
 			-- Keep the draft on screen while a confirmed player reconnects.
@@ -348917,6 +348957,7 @@ local Physics = game:GetService("PhysicsService")
 local Run = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.VillageLobby)
+local Accounts = require(script.Parent.AccountService)
 local Directory = require(script.Parent.RejoinDirectory)
 local Sizes = require(Shared.Config.MatchSizes)
 local Transport = require(script.Parent.LobbyTransport)
@@ -349108,6 +349149,9 @@ local function sendHome(group: {Player}, intent: any?)
 end
 
 local function returnGroup(group: {Player}, intent: any?)
+	-- A return to the village is always allowed. A search attached to that
+	-- return (including a retry after a failed teleport) is a new admission.
+	if intent and intent.action == "Search" and not Accounts.canStartRewardedMatch() then intent = nil end
 	for _, p in group do
 		if intent and intent.action == "Search" then
 			describe(p,intent.mode,intent.size,false)
@@ -349228,7 +349272,7 @@ local function applyIntent(p: Player, intent: any)
 	if intent.action == "ChangeMode" then
 		set(p,"SuggestedMode",if intent.mode == "Arena" then "SingleLane" else "Arena")
 	elseif intent.action == "Search" and typeof(intent.mode) == "string" and typeof(intent.size) == "number"
-		and Queue.validSearch(intent.mode,intent.size,1) then
+		and Queue.validSearch(intent.mode,intent.size,1) and Accounts.canStartRewardedMatch() then
 		if typeof(intent.roster) == "table" and #intent.roster > 1 then
 			if Party.id(p) == "" or not table.find(intent.roster,p.UserId) then return end
 			continuing[p] = {users=intent.roster, deadline=workspace:GetServerTimeNow()+Sizes.Search.PartyGrace}
@@ -349339,6 +349383,12 @@ local function readyRoot(player: Player): BasePart?
 end
 
 local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?, deadline: number?)
+	-- Also covers a committed batch arriving after the pause and retries of
+	-- an already issued ticket. Training is always an explicit choice.
+	if not training and not Accounts.canStartRewardedMatch() then
+		for _, p in group do Village.release(p) end
+		return
+	end
 	for _,p in group do
 		if not training and users then
 			if p:GetAttribute("QueueStatus")=="Searching" then
@@ -349385,6 +349435,7 @@ local function cancel(player: Player)
 end
 
 local function validGroup(members: {Player}): boolean
+	if not Accounts.canStartRewardedMatch() then return false end
 	local id = searching[members[1]]
 	if id == nil then return false end
 	for _, member in members do
@@ -349472,6 +349523,7 @@ local function button(p: Player, action: unknown, mode: unknown, size: unknown, 
 	local status = p:GetAttribute("QueueStatus")
 	local now = workspace:GetServerTimeNow()
 	if now < (nextInput[p] or 0) or typeof(mode)~="string" then return end
+	if action ~= "Practice" and not Accounts.canStartRewardedMatch() then return end
 	if action=="Quick" and status==nil and Queue.validSearch(mode,0,1) then
 		local total=(p:GetAttribute("PartyTotal") :: number?) or 1
 		if not Queue.validSearch(mode,0,total) then
@@ -349708,8 +349760,19 @@ function Village.update(now: number)
 	pollOffers(now)
 	local players = Players:GetPlayers()
 	set(lobby,"Visitors",#players)
+	local paused = not Accounts.canStartRewardedMatch()
+	set(lobby,"RewardsPaused",paused)
 	local ticket = gathering
 	if ticket then
+		if paused and not ticket.training then
+			-- An in-flight teleport cannot be withdrawn. Close this reservation
+			-- at the destination, including late arrivals, without requeueing it.
+			gathering,arrivalClosed = nil,true
+			for _, p in players do
+				if p:GetAttribute("QueueStatus") == "Gathering" then returnGroup({p}) end
+			end
+			return
+		end
 		local ready: {Player} = {}
 		for _, p in players do
 			if p:GetAttribute("QueueStatus") == "Gathering" and readyRoot(p) then table.insert(ready,p) end
@@ -349735,6 +349798,17 @@ function Village.update(now: number)
 		return
 	end
 	for _, p in players do
+		if paused then
+			if searching[p] ~= nil then
+				queue:leave(p)
+				Village.observe(p,"Switch","SavePause")
+				Village.release(p)
+			end
+			if p:GetAttribute("SearchAfterLoad") then
+				continuing[p] = nil
+				for _, key in {"SearchAfterLoad","SearchSize","SearchSide"} do set(p,key,nil) end
+			end
+		end
 		if not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") or p:GetAttribute("RejoinBusy") then continue end
 		local root = readyRoot(p)
 		if not root or root.Anchored then continue end
@@ -349750,7 +349824,7 @@ function Village.update(now: number)
 		for id, pad in Config.Pads do
 			local d = point - pad.Offset
 			if not Queue.inside(d.X,d.Y,d.Z,pad.Radius) then continue end
-			if id == previous or lobby:GetAttribute(id) then
+			if id == previous or lobby:GetAttribute(id) or (paused and not pad.Training) then
 				blocked[p] = id
 			else
 				claim(p,root,id,pad)
@@ -351133,6 +351207,7 @@ local Progress=require(Storage.Shared.Game.AccountProgress)
 local Preferences=require(Storage.Shared.Game.AccountPreferences)
 local Completion=require(script.Parent.RoundContribution)
 local Store=require(script.Parent.AccountStore)
+local Recovery=require(script.Parent.AccountRecovery)
 local Service={}
 export type Entry=Profile.Entry
 type Observer=(Player,string,any)->()
@@ -351143,6 +351218,7 @@ type Session={
 	lastRead:number, lastEquip:number, lastEdit:number, tokens:number, tokenTime:number,
 	match:string?, epoch:number?, ineligible:boolean, preferences:any,
 	refresh:thread?, notified:boolean, nextSave:number, urgent:boolean,
+	ticket:string?, rescue:thread?, lastAttempt:number,
 }
 
 local sessions:{[number]:Session}={}
@@ -351161,6 +351237,7 @@ local function session(id:number):Session
 			busy=false,read=false,due=math.huge,failed=false,loaded=-math.huge,retrying=false,
 			lastRead=-math.huge,lastEquip=-math.huge,lastEdit=0,tokens=30,tokenTime=os.clock(),
 			match=nil,epoch=nil,ineligible=false,preferences=nil,refresh=nil,notified=false,nextSave=-math.huge,urgent=false,
+			ticket=nil,rescue=nil,lastAttempt=0,
 		}
 	end
 	return sessions[id]
@@ -351171,6 +351248,20 @@ local function queued(s:Session):boolean
 end
 
 local function dirty(s:Session):boolean return s.sending~=nil or queued(s) end
+
+local overloaded=false
+local function pressure()
+	local waiting,owners=0,0
+	for _,s in sessions do
+		local n=#s.pending.matches+(if s.sending then #s.sending.matches else 0)
+		if n>0 then waiting+=n;owners+=1 end
+	end
+	overloaded=waiting>=20 and owners>=2
+end
+
+function Service.canStartRewardedMatch():boolean
+	return not closing and not overloaded and Recovery.available()
+end
 
 local function emit(s:Session,event:string,payload:any)
 	local callback,player=observer,s.player
@@ -351191,12 +351282,30 @@ end
 -- Server diagnostics only. No per-user information or unbounded event log.
 function Service.metrics()
 	local waiting,durable,workers=0,0,0
+	local unconfirmed,oldest,temporary,indexed,retries=0,0,0,0,0
+	local function count(write:Profile.Batch)
+		for _,result in write.matches do
+			unconfirmed+=1
+			oldest=math.max(oldest,os.time()-result.at)
+		end
+		for _,change in write.changes do
+			unconfirmed+=1
+			oldest=math.max(oldest,os.time()-change.at)
+		end
+	end
 	for _,s in sessions do
+		count(s.pending)
+		if s.sending then count(s.sending) end
+		if s.relayed then temporary+=1 end
+		if s.ticket then indexed+=1 end
 		if dirty(s) then waiting+=1 end
 		if s.journaled and not queued(s) then durable+=1 end
 		if s.busy then workers+=1 end
 	end
-	return {waiting=waiting,durable=durable,workers=workers,failures=table.clone(failures)}
+	for _,stage in {"Budget","Journal","Profile"} do retries+=failures[stage] or 0 end
+	return {waiting=waiting,durable=durable,workers=workers,failures=table.clone(failures),
+		unconfirmed=unconfirmed,oldestSeconds=oldest,temporary=temporary,indexed=indexed,retries=retries,
+		recovery=Recovery.metrics(),rewardedStarts=Service.canStartRewardedMatch()}
 end
 
 local function publish(s:Session)
@@ -351244,27 +351353,45 @@ local function load(s:Session)
 	confirm(s,data)
 end
 
-local function flush(s:Session)
+local function flush(s:Session,attempt:number)
 	if queued(s) then
 		s.sending=Profile.merge(s.sending,s.pending,s.id)
+		-- A previous immutable ticket remains discoverable until its own ACK.
+		s.ticket=nil
 		s.pending,s.due=batch(),math.huge
 		s.journaled=false
 	end
 	local write=assert(s.sending)
 	if not s.journaled then
-		Store.stage(s.id,write)
-		s.journaled=true
+		if not Studio and #write.matches>0 and not s.ticket then
+			local ok,key=pcall(Store.prepare,s.id,write)
+			if ok then s.ticket=key
+			elseif key=="Budget" then error("Budget",0)
+			else failure(s,"Index",attempt) end
+		end
+		-- With no ticket a standalone stage could become undiscoverable.
+		-- In that case commit journals and settles in ONE profile UpdateAsync.
+		if s.ticket or Studio or #write.matches==0 then
+			Store.stage(s.id,write)
+			s.journaled=true
+		end
 	end
 	local data,notices=Store.commit(s.id,write)
+	local ticket=s.ticket
+	s.ticket=nil
 	s.sending,s.journaled,s.refreshRelayAt=nil,false,0
+	if #write.matches>0 then pressure() end
 	-- Three edits may burst after an idle period. Sustained cosmetic/settings
 	-- traffic costs two writes per eight seconds, leaving headroom for results.
 	s.nextSave=math.max(s.nextSave,os.clock()-16)+8
 	confirm(s,data)
 	for _,notice in notices do emit(s,notice.event,notice.payload) end
+	local acknowledged=Recovery.confirmed(data,write)
+	if not acknowledged then failure(s,"Review",1) end
+	if ticket and acknowledged and not pcall(Store.remove,ticket) then failure(s,"Cleanup",1) end
 	if s.relayed then
 		s.relayed=nil
-		if not pcall(Store.clear,s.id,write) then failure(s,"Cleanup",1) end
+		if acknowledged and not pcall(Store.clear,s.id,write) then failure(s,"Cleanup",1) end
 	end
 end
 
@@ -351289,7 +351416,7 @@ local function backup(s:Session,attempt:number)
 	local write=if s.journaled then nil else s.sending
 	-- A blocked load, journal or commit can have more results waiting behind
 	-- it. Snapshot those too, without changing the worker's in-flight batch.
-	if closing and queued(s) then
+	if queued(s) then
 		local valid,snapshot=pcall(Profile.merge,write,s.pending,s.id)
 		if not valid then failure(s,"Relay",attempt);return end
 		write=snapshot
@@ -351303,10 +351430,25 @@ local function backup(s:Session,attempt:number)
 		failure(s,"Relay",attempt)
 	elseif dirty(s) then
 		s.refreshRelayAt,s.relayed=os.clock()+delay,write
-	elseif not pcall(Store.clear,s.id,write) then
+	elseif s.profile and Recovery.confirmed(s.profile,write) and not pcall(Store.clear,s.id,write) then
 		-- Durable commit finished first. Compare-and-clear preserves newer mail.
 		failure(s,"Cleanup",1)
 	end
+end
+
+local function watchdog(s:Session)
+	if Studio or closing then return end
+	if s.rescue then task.cancel(s.rescue) end
+	local checks=0
+	local function check()
+		if closing or not dirty(s) then s.rescue=nil;return end
+		checks+=1
+		-- Keep the timer separate from either yielding provider. At most one
+		-- relay call for this profile can be in flight at any time.
+		if not s.relaying and os.clock()-s.lastAttempt>=1 then task.defer(backup,s,checks) end
+		s.rescue=task.delay(5,check)
+	end
+	s.rescue=task.delay(1,check)
 end
 
 local function run(s:Session)
@@ -351320,8 +351462,9 @@ local function run(s:Session)
 		end
 		s.urgent=false
 		if not write then s.read=false end
+		s.lastAttempt=os.clock()
 		local ok,err=pcall(function():string?
-			if write then flush(s) else load(s) end
+			if write then flush(s,attempts+1) else load(s) end
 			return nil
 		end)
 		if ok then attempts=0;continue end
@@ -351331,7 +351474,8 @@ local function run(s:Session)
 		failure(s,stage,attempts)
 		if dirty(s) then
 			if not s.retrying then s.retrying=true;publish(s) end
-			backup(s,attempts)
+			-- A stalled emergency provider must not prevent the primary retry.
+			task.defer(backup,s,attempts)
 		elseif attempts>=4 or not s.player or closing then
 			s.failed=true
 			publish(s)
@@ -351350,7 +351494,11 @@ local function run(s:Session)
 		end
 	end
 	s.busy=false
-	if not s.player and (not dirty(s) or (s.journaled and not queued(s))) then sessions[s.id]=nil end
+	if s.rescue then task.cancel(s.rescue);s.rescue=nil end
+	if not s.player and (not dirty(s) or (s.journaled and not queued(s))) then
+		sessions[s.id]=nil
+		if overloaded then pressure() end
+	end
 end
 
 local function schedule(s:Session)
@@ -351453,14 +351601,22 @@ function Service.finish(folder:Folder,mode:string,reason:string,entries:{Entry})
 			table.insert(current.pending.matches,{id=id,mode=mode,at=at,entry=table.clone(entry)})
 			current.due,current.urgent=0,true
 			schedule(current)
+			-- Do not depend on BindToClose or a DataStore timeout. Also cover
+			-- a second result behind a stalled read, save or cosmetic action.
+			watchdog(current)
 			emit(current,"Queued",{id=id,mode=mode})
 		end
 		publish(current)
 	end
+	pressure()
 end
 
 function Service.start(onEvent:Observer?)
 	observer=onEvent
+	Recovery.start(function(id:number)
+		local s=sessions[id]
+		return s~=nil and s.busy and os.clock()-s.lastAttempt<45
+	end)
 	remote.Name="Account"
 	remote.OnServerEvent:Connect(request)
 	Players.PlayerAdded:Connect(join)
@@ -351476,10 +351632,14 @@ function Service.start(onEvent:Observer?)
 	remote.Parent=Storage
 	game:BindToClose(function()
 		closing=true
+		Recovery.stop()
 		deadline=os.clock()+25
 		local checkAt=os.clock()+1
 		local checks=0
-		for _,s in sessions do cancelRefresh(s) end
+		for _,s in sessions do
+			cancelRefresh(s)
+			if s.rescue then task.cancel(s.rescue);s.rescue=nil end
+		end
 		repeat
 			local count=0
 			local check=os.clock()>=checkAt
@@ -352035,6 +352195,7 @@ local Studio=game:GetService("RunService"):IsStudio()
 local Profile=require(Storage.Shared.Game.AccountProfile)
 local Store={}
 local db:DataStore?=nil
+local journal:DataStore?=nil
 local relay:MemoryStoreHashMap?=nil
 local studioData:{[number]:Profile.Data}={}
 local relaySeconds=6*60*60
@@ -352058,20 +352219,75 @@ end
 -- A 5v5 finish can briefly occupy all eight local slots despite spare API
 -- budget. Yield in the existing worker, outside UpdateAsync. If a request
 -- stalls, still hand off to the bounded retry and relay path promptly.
-local function access(write:boolean,callback:()->any):any
+local function access(write:boolean,callback:()->any,kind:Enum.DataStoreRequestType?):any
 	if requests>=maxConcurrent then
-		for _=1,5 do
+		-- Foreground tickets can queue behind four operations per winner,
+		-- including cleanup. Give that burst two more scheduler slices.
+		for _=1,if kind==Enum.DataStoreRequestType.StandardWrite then 7 else 5 do
 			task.wait(.05)
 			if requests<maxConcurrent then break end
 		end
 		if requests>=maxConcurrent then error("Budget",0) end
 	end
-	checkBudget(write)
+	if kind then
+		if DataStores:GetRequestBudgetForRequestType(kind)<1 then error("Budget",0) end
+	else
+		checkBudget(write)
+	end
 	requests+=1
 	local ok,data=pcall(callback)
 	requests-=1
 	if not ok then error(data,0) end
 	return data
+end
+
+-- This is a listable journal of operations, not a second profile. A fresh
+-- immutable key binds registration and payload in ONE write. No user index
+-- update, destructive pop or profile scan is needed after a process crash.
+local function outbox():DataStore
+	assert(not Studio)
+	local current=journal or DataStores:GetDataStore("ShinobiMatchJournal")
+	journal=current
+	return current
+end
+
+function Store.prepare(id:number,write:Profile.Batch):string
+	local token=game:GetService("HttpService"):GenerateGUID(false):gsub("-",""):sub(1,26)
+	local key="User_"..id.."_"..token
+	local record={version=1,owner=id,created=os.time(),batch=Profile.merge(nil,write,id)}
+	access(true,function()
+		return outbox():SetAsync(key,record,{id})
+	end,Enum.DataStoreRequestType.StandardWrite)
+	return key
+end
+
+function Store.remove(key:string)
+	-- No future operation reuses this key, even after a lost SetAsync ACK.
+	access(false,function() return outbox():RemoveAsync(key) end,Enum.DataStoreRequestType.StandardRemove)
+end
+
+function Store.ticket(key:string):(number,Profile.Batch)
+	local raw=access(false,function()
+		local options=Instance.new("DataStoreGetOptions")
+		options.UseCache=false
+		return outbox():GetAsync(key,options)
+	end)
+	if raw==nil then return 0,{matches={},changes={}} end
+	local id=tonumber(key:match("^User_(%d+)_"))
+	assert(id and raw.version==1 and raw.owner==id and raw.batch,"Unknown recovery ticket")
+	return id,Profile.merge(raw.batch,nil,id)
+end
+
+function Store.listTickets(page:DataStoreKeyPages?):DataStoreKeyPages
+	return access(false,function()
+		if page then page:AdvanceToNextPageAsync();return page end
+		return outbox():ListKeysAsync("User_",4,nil,true)
+	end,Enum.DataStoreRequestType.StandardList)
+end
+
+function Store.probe(shard:number)
+	-- Independent of a particular user's schema or an individual hot key.
+	access(true,function() return database():SetAsync("Health_"..shard,os.time()) end)
 end
 
 local function update(id:number,transform:(any)->Profile.Data):Profile.Data
@@ -352136,12 +352352,40 @@ local function mailbox():MemoryStoreHashMap
 	return current
 end
 
+function Store.acquire():boolean
+	local lease=game:GetService("MemoryStoreService"):GetHashMap("ShinobiProfileSweep/v1")
+	local owner=lease:UpdateAsync("owner",function(old:any)
+		if old and old~=game.JobId then return nil end
+		return game.JobId
+	end,40)
+	return owner==game.JobId
+end
+
+function Store.listRelay(page:MemoryStoreHashMapPages?):MemoryStoreHashMapPages
+	if page then page:AdvanceToNextPageAsync();return page end
+	return mailbox():ListItemsAsync(4)
+end
+
+function Store.renew(id:number)
+	-- Renew only the current value. A stale page must not resurrect mail
+	-- deleted by a successful writer, or roll back a more recent edit.
+	mailbox():UpdateAsync("User_"..id,function(old:any):any
+		if not old or (#old.matches==0 and not next(old.changes)) then return nil end
+		if old.renewed and old.renewed+relaySeconds/2>os.time() then return nil end
+		local nextValue:any=Profile.merge(old,nil,id)
+		nextValue.renewed=os.time()
+		return nextValue
+	end,relaySeconds)
+end
+
 -- Emergency secondary copy only. A relay ACK never completes a save, clears
 -- a local delta or grants a reward. No snapshots or client data are trusted.
 function Store.backup(id:number,write:Profile.Batch):number
 	if Studio then return 0 end
 	mailbox():UpdateAsync("User_"..id,function(old:any)
-		return Profile.merge(old,write,id)
+		local value:any=Profile.merge(old,write,id)
+		value.renewed=os.time()
+		return value
 	end,relaySeconds)
 	return relaySeconds/2
 end
@@ -352159,11 +352403,11 @@ function Store.clear(id:number,delivered:Profile.Batch)
 	if Studio then return end
 	-- Compare-and-clear. Never shorten another server's TTL or erase later
 	-- changes. Leftover receipts are safe to replay.
-	local ids:{[string]:boolean}={}
-	for _,r in delivered.matches do ids[r.id]=true end
+	local ids:{[string]:number}={}
+	for _,r in delivered.matches do ids[r.id]=r.at end
 	mailbox():UpdateAsync("User_"..id,function(old:any):any
 		if not old then return nil end
-		for _,r in old.matches do if not ids[r.id] then return nil end end
+		for _,r in old.matches do if ids[r.id]~=r.at then return nil end end
 		for slot,c in old.changes do
 			if not delivered.changes[slot] or delivered.changes[slot].at<c.at then return nil end
 		end
@@ -353047,6 +353291,190 @@ function Analytics.start()
 	end)
 end
 return Analytics
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXDAEDC1B349A7BBF605CEE7130537476D">
+<Properties>
+<string name="Name">AccountRecovery</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- One bounded sweep per lease, independent of PlayerAdded. The lease limits
+-- traffic only. All writes remain safe if two owners overlap or an ACK is lost.
+local Shared=game:GetService("ReplicatedStorage").Shared
+local Profile=require(Shared.Game.AccountProfile)
+local Store=require(script.Parent.AccountStore)
+local Recovery={}
+local interval=15
+local running=false
+local timer:thread?=nil
+local blocked=false
+local strikes,successes=0,0
+local probeIssued,probeFinished,probeActive=0,0,0
+local shard=(tonumber(game.JobId:sub(1,8),16) or 0)%256
+local relayPage:MemoryStoreHashMapPages?=nil
+local ticketPage:DataStoreKeyPages?=nil
+local sweeping=false
+local counters={probes=0,probeFailures=0,opened=0,restored=0,sweeps=0,errors=0,cleanupErrors=0,
+	recovered=0,replayed=0,review=0,renewals=0,observed=0,oldestObserved=0}
+local function fault()
+	counters.errors+=1
+	if counters.errors==1 or counters.errors%25==0 then warn("[Account] Recovery worker failed") end
+end
+
+function Recovery.metrics()
+	return table.clone(counters)
+end
+
+function Recovery.available():boolean
+	return not blocked
+end
+
+-- Time out an observation, never start unbounded calls. A late success from
+-- before an outage cannot reopen starts. No player key is used for probes.
+local function observe(serial:number,ok:boolean)
+	if serial<=probeFinished or not running then return end
+	probeFinished=serial
+	if ok then
+		strikes=0
+		successes+=1
+		if blocked and successes>=2 then
+			blocked=false
+			counters.restored+=1
+			warn("[Account] Rewarded starts resumed")
+		end
+	else
+		counters.probeFailures+=1
+		successes=0
+		strikes+=1
+		if not blocked and strikes>=3 then
+			blocked=true
+			counters.opened+=1
+			warn("[Account] Rewarded starts paused")
+		end
+	end
+end
+
+local function probe()
+	if probeIssued>probeFinished then observe(probeIssued,false) end
+	probeIssued+=1
+	local serial=probeIssued
+	if probeActive>=2 then
+		observe(serial,false)
+		return
+	end
+	probeActive+=1
+	counters.probes+=1
+	task.defer(function()
+		local success=pcall(Store.probe,(shard+serial)%256)
+		probeActive-=1
+		observe(serial,success)
+	end)
+end
+
+-- An expired receipt window cannot prove a credit. Leave evidence for review.
+function Recovery.confirmed(data:Profile.Data,write:Profile.Batch):boolean
+	for _,m in write.matches do
+		if not data.receipts[m.id] and not data.retired[m.id] then
+			counters.review+=1
+			return false
+		end
+	end
+	for slot,change in write.changes do
+		if (data.stamps[slot] or 0)<change.at then return false end
+	end
+	return true
+end
+
+local function deliver(id:number,write:Profile.Batch,key:string?)
+	for _,m in write.matches do
+		counters.observed+=1
+		counters.oldestObserved=math.max(counters.oldestObserved,os.time()-m.at)
+	end
+	-- Incorporate relay operations into the durable profile ledger and apply
+	-- them atomically. There is no unindexed stage/commit gap on this path.
+	local data,notices=Store.commit(id,write)
+	for _,notice in notices do
+		if notice.event=="Saved" then counters.recovered+=1 end
+		if notice.event=="Duplicate" then counters.replayed+=1 end
+	end
+	if not Recovery.confirmed(data,write) then return end
+	local cleared=if key then pcall(Store.remove,key) else pcall(Store.clear,id,write)
+	if not cleared then counters.cleanupErrors+=1 end
+end
+
+type Active=(number)->boolean
+local function relay(active:Active)
+	local page=Store.listRelay(relayPage)
+	relayPage=if page.IsFinished then nil else page
+	for _,row in page:GetCurrentPage() do
+		if not running then return end
+		local ok=pcall(function()
+			local id=assert(tonumber(row.key:match("^User_(%d+)$")))
+			local raw=row.value
+			local write=Profile.merge(nil,raw,id)
+			if #write.matches==0 and not next(write.changes) then return end
+			if not raw.renewed or raw.renewed+10800<=os.time() then
+				if pcall(Store.renew,id) then counters.renewals+=1 else fault() end
+			end
+			if not active(id) then deliver(id,write,nil) end
+		end)
+		if not ok then fault() end
+	end
+end
+
+local function tickets(active:Active)
+	local page=Store.listTickets(ticketPage)
+	ticketPage=if page.IsFinished then nil else page
+	for _,row in page:GetCurrentPage() do
+		if not running then return end
+		local ok=pcall(function()
+			local id,write=Store.ticket(row.KeyName)
+			if id>0 and not active(id) then deliver(id,write,row.KeyName) end
+		end)
+		if not ok then fault() end
+	end
+end
+
+local function sweep(active:Active)
+	local ok,owner=pcall(Store.acquire)
+	if ok and not owner then return end
+	if ok then
+		counters.sweeps+=1
+		if not pcall(relay,active) then relayPage=nil;fault() end
+	else
+		-- Losing MemoryStore cannot hide permanent tickets. Limit each server's
+		-- independent DataStore pass to one page per minute while leases fail.
+		fault()
+		if math.floor(os.clock()/interval)%4~=shard%4 then return end
+	end
+	if running and not pcall(tickets,active) then ticketPage=nil;fault() end
+end
+
+function Recovery.start(active:Active)
+	if running or game:GetService("RunService"):IsStudio() then return end
+	running=true
+	local function tick()
+		if not running then return end
+		timer=task.delay(interval,tick)
+		probe()
+		if not sweeping then
+			sweeping=true
+			task.defer(function()
+				sweep(active)
+				sweeping=false
+			end)
+		end
+	end
+	timer=task.delay(interval,tick)
+	probe()
+end
+
+function Recovery.stop()
+	running=false
+	if timer then task.cancel(timer);timer=nil end
+	relayPage,ticketPage=nil,nil
+end
+return table.freeze(Recovery)
 ]]></ProtectedString>
 </Properties>
 </Item>

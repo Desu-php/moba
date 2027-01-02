@@ -9,7 +9,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Failed $suite" }
     }
     $case = Get-Content -Raw -Encoding UTF8 tests/rounds/AccountMock.luau
-    foreach ($name in 'AccountStore','AccountService') {
+    foreach ($suite in 'BackgroundRecovery','CrashDelivery') {
+        $case += [Environment]::NewLine + (Get-Content -Raw -Encoding UTF8 "tests/rounds/$suite.luau")
+    }
+    $case += [Environment]::NewLine + 'crashDelivery(storage,server,finish,advance,drain,verify,hang,slowRelay,Profile,os.clock,task)'
+    foreach ($name in 'AccountStore','AccountRecovery','AccountService') {
         $source = Get-Content -Raw -Encoding UTF8 "src/server/Services/$name.luau"
         $case = $case.Replace("-- MODULE $name",$source)
     }
