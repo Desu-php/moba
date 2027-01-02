@@ -2,11 +2,59 @@
 
 2 января 2027 · [Паспорт сборки](08-RELEASE-CANDIDATE.md) · [Раскадровки](08-STORE-MEDIA/README.md) · [Откат](08-ROLLBACK.md)
 
-## Решение на 2 января 2027 года
+## Сохранено 2 января 2027 года
+
+[Карточка в Creator Dashboard](https://create.roblox.com/dashboard/creations/experiences/10777385746/game-details) · [Сравнение EN и RU](https://create.roblox.com/dashboard/creations/experiences/10777385746/localization/translation?activeTranslationKey=ru)
+
+Игра закрыта. Пока на месте стоит №57, страница анонсирует следующую версию. В источнике English сохранены **War of the Shinobi**, промострока **Next update** (11/25) и описание на 889/1000. В RU вручную записаны **Война шиноби** и 931/1000. В остальных локалях оставлено английское имя. В редакторе Information для промостроки отдельного поля не было. Жанр — **Action → Battlegrounds & Fighting**. Публичный доступ, карта и медиа без изменений.
+
+Проверены исходный английский текст и 18 ручных переводов. Для вариантов языка с региональными ветками выбран Global. На момент добавления языков оба автоматических перевода, Experience Information и Experience Strings & Products, выключены. Сохранение карточки не включает игровой автоперевод.
+
+**Точный состав анонсов.** Для 16 языков взять из раздела «Новая версия» заголовок анонса, пустую строку и Description соответствующего языка. Для трёх языков вместо этого использовать блоки ниже целиком. В них заголовок уже есть. В исходной таблице ниже последняя колонка показывает длину полного варианта до модерации. Модерация отклонила полные варианты tr, vi и hi без указания фразы. После согласования записаны сокращения tr и vi, для hi принято только вступление из предложенных вариантов. Эти исключения нельзя автоматически заменять полным текстом при релизе.
+
+### Сохранено · tr · 310/1000
+
+```plain
+Bir sonraki güncellemede
+
+Naruto mu Sasuke mi? 10 şinobiden birini seç. Konoha’da botlarla antrenman yap.
+
+Arenada herkes kendi başına. 30. seviyede başla ve 10 dakikada birinci ol.
+
+Son Vadi’de tek koridorda 1×1’den 5×5’e kadar takım maçlarına katıl.
+
+Kahraman ustalığını geliştir ve günlük görevleri tamamla.
+```
+
+### Сохранено · vi · 342/1000
+
+```plain
+Trong bản cập nhật tới
+
+Naruto hay Sasuke? Chọn một trong 10 shinobi. Luyện tập với bot ở Konoha.
+
+Ở Đấu trường, ai cũng thi đấu cho riêng mình. Bắt đầu ở cấp 30 và giành vị trí đầu bảng trong 10 phút.
+
+Ở Thung lũng Tận Cùng, hãy cùng đồng đội thi đấu trên một đường từ 1×1 đến 5×5.
+
+Nâng độ thông thạo tướng và hoàn thành nhiệm vụ hằng ngày.
+```
+
+### Сохранено · hi · 95/1000
+
+```plain
+अगले अपडेट में
+
+नारुतो या सासुके? 10 शिनोबी में से एक चुनें। कोनोहा में बॉट के साथ अभ्यास करें।
+```
+
+При выходе обновлённой карты согласовать снятие анонса и изменение промостроки. Для tr, vi и hi сначала проверить сокращённые версии без заголовка. При откате восстановить прежнее описание из локальной записи, очистить промостроку и отдельно пересмотреть добавленные переводы. До удаления любой записи сверить историю правок. Смена языка интерфейса не меняет исходный язык.
+
+## Снимок до сохранения текстов · 2 января 2027 года
 
 **Жанр сохранён. Игра закрыта.** Поля ниже зафиксированы после выбора жанра, до согласования текстов новой версии. В [истории](https://create.roblox.com/dashboard/creations/experiences/10777385746/places/104539598284440/version-history) опубликована №57, позже видны №58 и №59 без отметки публикации. В №57 игроки ждут выбора хоста. Общий поиск и тренировки относятся к следующей версии. Номер места, сопоставление скриптов и результаты проверок см. в [паспорте](08-RELEASE-CANDIDATE.md).
 
-| Поле | Сейчас в Roblox | Предлагается | Версия | Основание |
+| Поле | До переноса анонса | Предлагалось | Версия | Основание |
 |---|---|---|---|---|
 | Имя | До смены жанра в Basic Settings и списке мест War of the Shinobi. В Game details и на странице с Русский* видно «Война шиноби». После смены жанра русское значение появилось и в Basic Settings | Проверить и при необходимости вернуть War of the Shinobi в основу. Для отдельного RU оставить «Война шиноби» | Обе | Поля стартового места и игры связаны. Запись русского значения в основу может поменять имя везде |
 | Языки | Source Language English. Supported Languages и Target Languages пусты. В Information для US и UK нет переведённого содержимого | Оставить EN. Согласовать 18 переводов карточки | Обе | Русское отображение не доказывает существование ручного перевода. Переход по EN возвращает ту же русскую страницу. Отдельный предпросмотр EN и поле локализации промо не подтверждены |
@@ -26,37 +74,47 @@
 
 Сохранение допустимо только по отдельному подтверждению и при совпадении ID и прежних значений. Перечитать поля после обновления. Если форма одновременно меняет имя, описание или иные поля, остановиться. При необходимости вернуть предыдущие тексты по [процедуре возврата](08-ROLLBACK.md), сохранив точный исходник, промо и список локалей перед изменением. Не дублировать запись в месте и в игре.
 
+## Поиск в Roblox · 02.01.2027
+
+**Название — War of the Shinobi.** После подтверждения владельцем в Basic Settings записано английское имя, оно сохранилось при повторном открытии. Game details после обновления в русской локали показывает «Война шиноби». После записи анонса редактор переводов показывает английский оригинал и отдельное русское название. Не переносить русское имя в исходное поле.
+
+В форме Game details видны Name, Promotional text и Description, жанр и поджанр. Отдельного поля для поисковых тегов в этой форме нет. Для запроса Naruto / Наруто первые слова описания называют двух доступных героев на языке игрока. Дальше идут конкретные техники, игровая цель, форматы MOBA и PvP. Не добавлять строку тегов, чужие названия игр, повторения ключей, слово Official или обещание позиции в поиске. Подтвердить права на использование персонажей и названий в игре и её продвижении перед размещением. [Метаданные](https://create.roblox.com/docs/production/publishing/publish-games-and-places) · [Видимость](https://create.roblox.com/docs/discovery) · [Лицензии для авторов](https://create.roblox.com/docs/ip-licensing/creators).
+
+**Проверка после разрешённого запуска.** Пока игра закрыта, открытая выдача не проверяется. На аккаунтах с подходящим возрастом и регионом проверить отдельно War of the Shinobi, Naruto, Naruto MOBA и русские Наруто, Наруто МОБА. Открывать только карточку нужного стартового места. Записать язык, дату, регион, видимость и совпадение текста. В [Acquisition](https://create.roblox.com/dashboard/creations/experiences/10777385746/analytics/acquisition) сравнить переходы и игры из Search за сопоставимые периоды. В проверенном окне за 56 дней среди верхних источников видны Friends и Other. Это не доказывает нулевой спрос. [Источник Search](https://create.roblox.com/docs/production/analytics/acquisition) также включает рекомендации на страницах игр, его объём не устанавливает позицию по конкретному запросу. Search ads — отдельный источник. Рекламу не включать.
+
+**Почему это соответствует карте.** В локальной main на `2ddf6b4` полная карта та же, что в `e00981e`. Заряд перед призывом передаётся [теневым клонам](../../src/server/Services/NarutoSummonService.luau), ближняя атака и [Сенбон](../../src/shared/Abilities/SasukeDefinitions.luau) расходуют Чидори альтернативно. Доступ к техникам зависит от [уровня и формы](../../src/shared/Abilities/HeroAbilityProgression.luau). На Арене предмет рядом с центром появляется через [300 и 480 секунд](../../src/shared/Game/ArenaLoot.luau) от начала, а не при соответствующем значении обратного отсчёта. Побеждает лидер по убийствам, правила равенства приведены ниже. [Размеры команд и тренировки](../../src/shared/Config/MatchSizes.luau) отделены от [прогресса аккаунта](../../src/shared/Config/MasteryConfig.luau).
+
 ## Новая версия · 19 языков
 
-**Целевая сборка — `e00981e`.** Это основной комплект для выпуска. Вместо текста о старом лобби он объясняет, где попробовать героя без очереди и как победить в каждом режиме. Тренировочный круг предшествует выбору героя. Поиск соперников может быть приостановлен, тренировочные боты не заполняют PvP. В Конохе доступны общий поиск и два фильтра. Для выбора стороны в Долине есть круги по обе стороны дороги. Копировать первую строку отдельно не нужно, она открывает Description. Внешний вид на телефоне зависит от ширины экрана.
+**Целевая сборка — `e00981e`.** Это основной комплект для выпуска. Первая строка рассказывает о выборе героя. Дальше показаны две техники, вход в тренировку, условия победы и развитие в PvP. Тренировочный круг предшествует выбору героя. Поиск соперников может быть приостановлен, тренировочные боты не заполняют PvP. В Конохе доступны общий поиск и два фильтра. Для выбора стороны в Долине есть круги по обе стороны дороги. Копировать первую строку отдельно не нужно, она открывает Description. Внешний вид на телефоне зависит от ширины экрана.
 
-**До смены карты.** Пока опубликована №57, доступен только вариант анонса после отдельного решения. В каждой локали поставить заголовок анонса перед Description с пустой строкой (два LF). Промострока в основе — Next update, в RU при наличии поля — «Новое в следующей версии». Остальные локали до релиза наследуют основную промостроку. Без согласования анонса не записывать эти поля. Для №57 самого по себе действительны имена и жанр. Ранее предложенный текст про хоста снят с согласования.
+**До смены карты.** Сохранён анонс с заголовком на языке карточки. Три исключения после модерации и единая промострока указаны в начале документа. Вариант про хоста снят с согласования.
 
-**При выходе.** После проверки доступности новой карты по разрешению убрать заголовки анонса и взять поля ниже без префиксов. Источник — English. В Add Language 02.01.2027 были 45 вариантов, из них 18 отмечены Auto Translation Supported. Здесь английский и все 18 из этой группы. Выбор основан на поддержке перевода в Roblox, это не статистика популярности. 18 локалей совпадают с игровым каталогом кандидата. Нидерландский добавлен только для карточки, названия режимов там на английском. В остальных использованы названия режимов из каталога игры. Испанский нейтральный, португальский бразильский. Вне RU сохранено английское имя.
+**При выходе.** После проверки доступности новой карты по разрешению убрать заголовки анонса и взять поля ниже без префиксов, сохранив три исключения после модерации. Источник — English. В Add Language 02.01.2027 были 45 вариантов, из них 18 отмечены Auto Translation Supported. Здесь английский и все 18 из этой группы. Выбор основан на поддержке перевода в Roblox, это не статистика популярности. 18 локалей совпадают с игровым каталогом кандидата. Нидерландский добавлен только для карточки, названия режимов там на английском. В остальных использованы названия режимов из каталога игры. Испанский нейтральный, португальский бразильский. Вне RU сохранено английское имя.
 
 Лимиты взяты из основной формы. Промо переводить только при наличии поля. Считаются символы UTF-16, включая LF между абзацами, без завершающего переноса. Переводы подготовлены без вычитки носителями. Перед выпуском проверить вёрстку на телефоне и направление арабского текста. Не включать автоперевод игрового интерфейса при редактировании страницы.
 
 | Код и язык | Name / 50 | Promotional text / 25 | Первая строка | Description / 1000 | С анонсом / 1000 |
 |---|---:|---:|---:|---:|---:|
-| en · English | 18 | 21 | 46 | 575 | 595 |
-| ru · Русский | 12 | 22 | 46 | 556 | 580 |
-| es · Español | 18 | 22 | 48 | 608 | 637 |
-| pt · Português | 18 | 15 | 50 | 606 | 630 |
-| fr · Français | 18 | 22 | 53 | 691 | 722 |
-| de · Deutsch | 18 | 23 | 57 | 660 | 680 |
-| it · Italiano | 18 | 19 | 47 | 643 | 671 |
-| pl · Polski | 18 | 18 | 59 | 634 | 660 |
-| tr · Türkçe | 18 | 25 | 64 | 580 | 606 |
-| id · Bahasa Indonesia | 18 | 19 | 52 | 579 | 604 |
-| vi · Tiếng Việt | 18 | 24 | 47 | 586 | 610 |
-| th · ไทย | 18 | 21 | 49 | 502 | 517 |
-| ja · 日本語 | 18 | 12 | 24 | 277 | 289 |
-| ko · 한국어 | 18 | 14 | 34 | 339 | 350 |
-| zh-cn · 简体中文 | 18 | 6 | 19 | 211 | 218 |
-| zh-tw · 繁體中文 | 18 | 5 | 19 | 211 | 218 |
-| ar · العربية | 18 | 16 | 50 | 516 | 535 |
-| hi · हिन्दी | 18 | 24 | 57 | 614 | 630 |
-| nl · Nederlands | 18 | 21 | 44 | 655 | 678 |
+| en · English | 18 | 21 | 41 | 869 | 889 |
+| ru · Русский | 12 | 22 | 45 | 907 | 931 |
+| es · Español | 18 | 22 | 48 | 904 | 933 |
+| pt · Português | 18 | 15 | 44 | 897 | 921 |
+| fr · Français | 18 | 22 | 48 | 947 | 978 |
+| de · Deutsch | 18 | 23 | 47 | 930 | 950 |
+| it · Italiano | 18 | 19 | 43 | 928 | 956 |
+| pl · Polski | 18 | 18 | 48 | 882 | 908 |
+| tr · Türkçe | 18 | 25 | 45 | 855 | 881 |
+| id · Bahasa Indonesia | 18 | 19 | 47 | 844 | 869 |
+| vi · Tiếng Việt | 18 | 24 | 45 | 840 | 864 |
+| th · ไทย | 18 | 21 | 47 | 757 | 772 |
+| ja · 日本語 | 18 | 12 | 25 | 398 | 410 |
+| ko · 한국어 | 18 | 14 | 33 | 493 | 504 |
+| zh-cn · 简体中文 | 18 | 6 | 24 | 330 | 337 |
+| zh-tw · 繁體中文 | 18 | 5 | 24 | 330 | 337 |
+| ar · العربية | 18 | 16 | 55 | 797 | 816 |
+| hi · हिन्दी | 18 | 24 | 53 | 856 | 872 |
+| nl · Nederlands | 18 | 21 | 45 | 956 | 979 |
 
 ### Запуск · en · English
 
@@ -78,24 +136,28 @@ Promotional text · 21/25
 Train without a queue
 ```
 
-Первая строка для телефона · 46
+Первая строка для телефона · 41
 
 ```text
-Start in Konoha with training or Quick battle!
+Naruto or Sasuke? Choose from 10 shinobi.
 ```
 
-Description · 575/1000
+Description · 869/1000
 
 ```text
-Start in Konoha with training or Quick battle!
+Naruto or Sasuke? Choose from 10 shinobi.
 
-Step into a training circle at the village entrance. Pick one of 10 heroes and practice your combos without queuing. Face 1 bot in the Valley or 3 in the Arena.
+Charge Rasengan before summoning your shadow clones so each can strike with it. Prefer Chidori? Lunge into melee or fire 8 lightning needles from a distance.
 
-Shinobi Arena is a free-for-all. Grab scrolls and swap artifacts mid-fight. Score the most kills in 10 minutes to win.
+Step into a training circle in Konoha and practice your combos without queuing. Face 1 bot in the Valley or 3 in the Arena.
 
-Valley of the End pits two teams against each other in a single lane. Protect your minions, knock down the tower and push through to the enemy throne. Destroy it to win.
+Shinobi Arena is a free-for-all. Start at level 30 and score the most kills in 10 minutes. Look for a legendary artifact near the center 5 and 8 minutes into the match. If the carrier falls, anyone can grab it.
 
-When matchmaking is available, search both modes at once or pick just one.
+Valley of the End is a single-lane MOBA with teams from 1v1 to 5v5. Pick a side, protect your minions, take down the tower and destroy the enemy throne.
+
+Build hero mastery in PvP, complete daily missions and rise from Academy Student to Legendary Shinobi.
+
+When Quick battle is available, search both modes at once or choose one.
 ```
 
 ### Запуск · ru · Русский
@@ -118,24 +180,28 @@ Promotional text · 22/25
 Тренируйся без очереди
 ```
 
-Первая строка для телефона · 46
+Первая строка для телефона · 45
 
 ```text
-Из Конохи — на тренировку или в «Быстрый бой»!
+Наруто или Саске? Выбери одного из 10 шиноби.
 ```
 
-Description · 556/1000
+Description · 907/1000
 
 ```text
-Из Конохи — на тренировку или в «Быстрый бой»!
+Наруто или Саске? Выбери одного из 10 шиноби.
 
-Встань в тренировочный круг у входа в деревню. Выбери одного из 10 героев и отработай комбо без очереди. В Долине тебя ждёт 1 бот, на Арене — 3.
+Заряди Расенган перед призывом теневых клонов, и каждый из них сможет ударить им. Предпочитаешь Чидори? Атакуй вблизи или выпусти 8 электрических игл издалека.
 
-Арена шиноби — каждый сам за себя. Подбирай свитки и меняй артефакты прямо в бою. Победит тот, кто наберёт больше всего убийств за 10 минут.
+В Конохе встань в тренировочный круг и отработай комбо без очереди. В Долине против тебя 1 бот, на Арене — 3.
 
-Долина Завершения — две команды, одна линия. Прикрой союзных бойцов, разрушь башню и пробейся к вражескому трону. Уничтожь его, чтобы победить.
+Арена шиноби — каждый сам за себя. Начни на 30-м уровне и набери больше всех убийств за 10 минут. Через 5 и 8 минут после старта ищи легендарный артефакт в центре арены. При гибели владельца он выпадает. Успеешь подобрать первым?
 
-Когда поиск доступен, ищи соперников сразу в обоих режимах или выбери один.
+Долина Завершения — MOBA на одной линии. Сражайся в формате от 1×1 до 5×5. Выбери сторону, прикрой своих бойцов, снеси башню и уничтожь вражеский трон.
+
+В PvP развивай мастерство героев, выполняй ежедневные задания и пройди путь от ученика академии до легендарного шиноби.
+
+Когда доступен «Быстрый бой», ищи соперников сразу в обоих режимах или выбери один.
 ```
 
 ### Запуск · es · Español
@@ -161,21 +227,25 @@ Entrena sin hacer fila
 Первая строка для телефона · 48
 
 ```text
-¡Desde Konoha, entrena o elige «Batalla rápida»!
+¿Naruto o Sasuke? Elige a uno de los 10 shinobi.
 ```
 
-Description · 608/1000
+Description · 904/1000
 
 ```text
-¡Desde Konoha, entrena o elige «Batalla rápida»!
+¿Naruto o Sasuke? Elige a uno de los 10 shinobi.
 
-Entra en un círculo de entrenamiento a la entrada de la aldea. Elige a uno de los 10 héroes y practica tus combos sin hacer fila. Te espera 1 bot en el Valle y 3 en la Arena.
+Carga el Rasengan antes de invocar a tus clones de sombra y ellos también podrán usarlo. Con el Chidori, ataca de cerca o lanza 8 agujas eléctricas.
 
-Arena shinobi — Todos contra todos. Recoge pergaminos y cambia de artefacto en plena batalla. Gana quien consiga más bajas en 10 minutos.
+Entra en un círculo de entrenamiento en Konoha y practica tus combos sin hacer fila. En el Valle te enfrentas a 1 bot y en la Arena a 3.
 
-Valle del Fin — Dos equipos, un solo carril. Protege a tus tropas, derriba la torre y ábrete paso hasta el trono enemigo. Destrúyelo para ganar.
+Arena shinobi — Todos contra todos. Empieza en el nivel 30 y consigue más bajas que nadie en 10 minutos. A los 5 y 8 minutos aparece un artefacto legendario cerca del centro. ¡Si caes, lo sueltas!
 
-Cuando el emparejamiento esté disponible, busca rivales en ambos modos a la vez o elige solo uno.
+Valle del Fin — MOBA por equipos de un solo carril, de 1×1 a 5×5. Elige tu bando, protege a tus tropas, derriba la torre y destruye el trono enemigo.
+
+En PvP, mejora tu dominio de los héroes, completa misiones diarias y pasa de estudiante de la academia a shinobi legendario.
+
+Cuando «Batalla rápida» esté disponible, busca rivales en ambos modos a la vez o elige uno.
 ```
 
 ### Запуск · pt · Português
@@ -198,24 +268,28 @@ Promotional text · 15/25
 Treine sem fila
 ```
 
-Первая строка для телефона · 50
+Первая строка для телефона · 44
 
 ```text
-Em Konoha, vá treinar ou escolha “Batalha rápida”!
+Naruto ou Sasuke? Escolha um dos 10 shinobi.
 ```
 
-Description · 606/1000
+Description · 897/1000
 
 ```text
-Em Konoha, vá treinar ou escolha “Batalha rápida”!
+Naruto ou Sasuke? Escolha um dos 10 shinobi.
 
-Entre em um círculo de treino na entrada da vila. Escolha um dos 10 heróis e pratique seus combos sem fila. Você enfrenta 1 bot no Vale e 3 na Arena.
+Carregue o Rasengan antes de invocar seus clones das sombras para que eles também possam usá-lo. Com o Chidori, ataque de perto ou dispare 8 agulhas elétricas.
 
-Arena Shinobi — É cada um por si. Pegue pergaminhos e troque de artefato em pleno combate. Vence quem conseguir mais abates em 10 minutos.
+Entre em um círculo de treino em Konoha e pratique seus combos sem fila. No Vale, você enfrenta 1 bot e na Arena, 3.
 
-Vale do Fim — Duas equipes, uma só rota. Proteja suas tropas, derrube a torre e abra caminho até o trono inimigo. Destrua o trono para vencer.
+Arena Shinobi — Cada um por si. Comece no nível 30 e faça o maior número de abates em 10 minutos. Aos 5 e 8 minutos, um artefato lendário aparece perto do centro. Se você morrer, ele cai no chão!
 
-Quando a busca por partidas estiver disponível, procure adversários nos dois modos ao mesmo tempo ou escolha apenas um.
+Vale do Fim — MOBA em equipes com uma só rota, de 1×1 a 5×5. Escolha seu lado, proteja suas tropas, derrube a torre e destrua o trono inimigo.
+
+No PvP, aumente sua maestria com os heróis, cumpra missões diárias e passe de estudante da academia a shinobi lendário.
+
+Quando “Batalha rápida” estiver disponível, busque adversários nos dois modos ao mesmo tempo ou escolha um só.
 ```
 
 ### Запуск · fr · Français
@@ -238,24 +312,28 @@ Promotional text · 22/25
 Entraînement sans file
 ```
 
-Первая строка для телефона · 53
+Первая строка для телефона · 48
 
 ```text
-À Konoha, entraîne-toi ou choisis « Combat rapide » !
+Naruto ou Sasuke ? Choisis l’un des 10 shinobis.
 ```
 
-Description · 691/1000
+Description · 947/1000
 
 ```text
-À Konoha, entraîne-toi ou choisis « Combat rapide » !
+Naruto ou Sasuke ? Choisis l’un des 10 shinobis.
 
-Rejoins un cercle d’entraînement à l’entrée du village. Choisis l’un des 10 héros et travaille tes combos sans passer par la file d’attente. Affronte 1 bot dans la Vallée et 3 dans l’Arène.
+Charge le Rasengan avant d’invoquer tes clones de l’ombre pour qu’ils puissent aussi l’utiliser. Avec le Chidori, frappe de près ou lance 8 aiguilles électriques.
 
-Arène des shinobis — Chacun pour soi ! Ramasse des parchemins et change d’artefact en plein combat. Le joueur qui réalise le plus d’éliminations en 10 minutes gagne.
+À Konoha, rejoins un cercle d’entraînement et travaille tes combos sans faire la queue. Affronte 1 bot dans la Vallée et 3 dans l’Arène.
 
-Vallée de la Fin — Deux équipes, une seule voie. Protège tes troupes, détruis la tour et fraye-toi un chemin jusqu’au trône ennemi. Détruis-le pour gagner.
+Arène des shinobis — Chacun pour soi ! Commence au niveau 30 et réalise le plus d’éliminations en 10 minutes. Après 5 et 8 minutes de jeu, un artefact légendaire apparaît près du centre. Si tu meurs, tu le lâches !
 
-Quand la recherche de partie est disponible, cherche des adversaires dans les deux modes à la fois ou choisis-en un seul.
+Vallée de la Fin — MOBA en équipe sur une seule voie, du 1×1 au 5×5. Choisis ton camp, couvre tes troupes, abats la tour et détruis le trône ennemi.
+
+En PvP, maîtrise tes héros, accomplis des missions quotidiennes et passe d’élève de l’académie à shinobi légendaire.
+
+Quand « Combat rapide » est disponible, cherche des adversaires dans les deux modes à la fois ou choisis-en un.
 ```
 
 ### Запуск · de · Deutsch
@@ -278,24 +356,28 @@ Promotional text · 23/25
 Üben ohne Warteschlange
 ```
 
-Первая строка для телефона · 57
+Первая строка для телефона · 47
 
 ```text
-Starte in Konoha dein Training oder wähle „Schnellkampf“!
+Naruto oder Sasuke? Wähle einen von 10 Shinobi.
 ```
 
-Description · 660/1000
+Description · 930/1000
 
 ```text
-Starte in Konoha dein Training oder wähle „Schnellkampf“!
+Naruto oder Sasuke? Wähle einen von 10 Shinobi.
 
-Betritt am Dorfeingang einen Trainingskreis. Wähle einen von 10 Helden und übe deine Kombos ohne Warteschlange. Im Tal kämpfst du gegen 1 Bot, in der Arena gegen 3.
+Lade das Rasengan auf, bevor du deine Schattendoppelgänger rufst. So können auch sie damit angreifen. Nutze Chidori im Nahkampf oder feuere 8 Blitznadeln ab.
 
-Shinobi-Arena — Jeder gegen jeden. Sammle Schriftrollen und wechsle mitten im Kampf dein Artefakt. Wer in 10 Minuten die meisten Kills erzielt, gewinnt.
+Betritt in Konoha einen Trainingskreis und übe deine Kombos ohne Warteschlange. Im Tal kämpfst du gegen 1 Bot, in der Arena gegen 3.
 
-Tal des Endes — Zwei Teams, eine Lane. Beschütze deine Truppen, zerstöre den Turm und kämpfe dich zum gegnerischen Thron durch. Zerstöre ihn, um zu gewinnen.
+Shinobi-Arena — Jeder gegen jeden. Starte auf Stufe 30 und hol dir in 10 Minuten die meisten Kills. Nach 5 und 8 Minuten erscheint nahe der Mitte ein legendäres Artefakt. Stirbst du, lässt du es fallen!
 
-Wenn die Spielersuche verfügbar ist, kannst du in beiden Modi gleichzeitig nach Gegnern suchen oder einen Modus auswählen.
+Tal des Endes — Team-MOBA mit einer Lane, von 1×1 bis 5×5. Wähle deine Seite, decke deine Truppen, reiße den Turm ein und zerstöre den gegnerischen Thron.
+
+Steigere im PvP deine Heldenmeisterschaft, erledige tägliche Aufgaben und steige vom Akademieschüler zum legendären Shinobi auf.
+
+Ist „Schnellkampf“ verfügbar, suche in beiden Modi gleichzeitig nach Gegnern oder wähle einen aus.
 ```
 
 ### Запуск · it · Italiano
@@ -318,24 +400,28 @@ Promotional text · 19/25
 Allenati senza code
 ```
 
-Первая строка для телефона · 47
+Первая строка для телефона · 43
 
 ```text
-A Konoha, allenati o scegli «Battaglia rapida»!
+Naruto o Sasuke? Scegli uno dei 10 shinobi.
 ```
 
-Description · 643/1000
+Description · 928/1000
 
 ```text
-A Konoha, allenati o scegli «Battaglia rapida»!
+Naruto o Sasuke? Scegli uno dei 10 shinobi.
 
-Entra in un cerchio di allenamento all’ingresso del villaggio. Scegli uno dei 10 eroi e prova le tue combo senza fare la coda. Affronta 1 bot nella Valle e 3 nell’Arena.
+Carica il Rasengan prima di evocare i tuoi cloni d’ombra e anche loro potranno usarlo. Con il Chidori, colpisci da vicino o scaglia 8 aghi elettrici.
 
-Arena shinobi — Tutti contro tutti. Raccogli pergamene e cambia artefatto nel vivo dello scontro. Vince chi ottiene più uccisioni in 10 minuti.
+A Konoha, entra in un cerchio di allenamento e prova le tue combo senza fare la coda. Affronta 1 bot nella Valle e 3 nell’Arena.
 
-Valle dell'Epilogo — Due squadre, una sola corsia. Proteggi le tue truppe, abbatti la torre e fatti strada fino al trono nemico. Distruggilo per vincere.
+Arena shinobi — Tutti contro tutti. Parti dal livello 30 e totalizza più uccisioni di tutti in 10 minuti. Dopo 5 e 8 minuti appare un artefatto leggendario vicino al centro. Se muori, lo lasci cadere!
 
-Quando la ricerca di partite è disponibile, cerca avversari in entrambe le modalità contemporaneamente o scegline una sola.
+Valle dell'Epilogo — MOBA a squadre su una corsia, da 1×1 a 5×5. Scegli da che parte stare, copri le tue truppe, abbatti la torre e distruggi il trono nemico.
+
+In PvP, migliora la maestria dei tuoi eroi, completa le missioni giornaliere e passa da studente dell’accademia a shinobi leggendario.
+
+Quando «Battaglia rapida» è disponibile, cerca avversari in entrambe le modalità insieme o scegline una.
 ```
 
 ### Запуск · pl · Polski
@@ -358,24 +444,28 @@ Promotional text · 18/25
 Trenuj bez kolejki
 ```
 
-Первая строка для телефона · 59
+Первая строка для телефона · 48
 
 ```text
-W wiosce Konoha zacznij trening lub wybierz „Szybka walka”!
+Naruto czy Sasuke? Wybierz jednego z 10 shinobi.
 ```
 
-Description · 634/1000
+Description · 882/1000
 
 ```text
-W wiosce Konoha zacznij trening lub wybierz „Szybka walka”!
+Naruto czy Sasuke? Wybierz jednego z 10 shinobi.
 
-Wejdź do kręgu treningowego przy wejściu do wioski. Wybierz jednego z 10 bohaterów i ćwicz kombinacje ciosów bez czekania w kolejce. W Dolinie czeka na ciebie 1 bot, a na Arenie 3.
+Naładuj Rasengan, zanim przywołasz klony cienia, a one też będą mogły nim uderzyć. Użyj Chidori z bliska lub wystrzel 8 elektrycznych igieł.
 
-Arena shinobi — Każdy na każdego. Zbieraj zwoje i zmieniaj artefakty w trakcie walki. Wygrywa ten, kto zdobędzie najwięcej zabójstw w ciągu 10 minut.
+W wiosce Konoha wejdź do kręgu treningowego i ćwicz kombinacje ciosów bez kolejki. W Dolinie czeka na ciebie 1 bot, a na Arenie 3.
 
-Dolina Końca — Dwie drużyny, jedna aleja. Osłaniaj sojusznicze oddziały, zburz wieżę i przebij się do wrogiego tronu. Zniszcz go, by wygrać.
+Arena shinobi — Każdy na każdego. Zacznij na poziomie 30 i zdobądź najwięcej zabójstw w ciągu 10 minut. Po 5 i 8 minutach w pobliżu środka areny pojawia się legendarny artefakt. Jeśli zginiesz, upuścisz go!
 
-Gdy wyszukiwanie meczów jest dostępne, szukaj rywali w obu trybach naraz lub wybierz jeden z nich.
+Dolina Końca — Drużynowa MOBA z jedną aleją, od 1×1 do 5×5. Wybierz stronę, osłaniaj swoich żołnierzy, zburz wieżę i zniszcz wrogi tron.
+
+W PvP rozwijaj mistrzostwo bohaterów, wykonuj codzienne zadania i awansuj od ucznia akademii do legendarnego shinobi.
+
+Gdy „Szybka walka” jest dostępna, szukaj rywali w obu trybach naraz lub wybierz jeden z nich.
 ```
 
 ### Запуск · tr · Türkçe
@@ -398,24 +488,28 @@ Promotional text · 25/25
 Sıra beklemeden antrenman
 ```
 
-Первая строка для телефона · 64
+Первая строка для телефона · 45
 
 ```text
-Konoha’da antrenmana başla ya da “Hızlı savaş” seçeneğine dokun!
+Naruto mu Sasuke mi? 10 şinobiden birini seç.
 ```
 
-Description · 580/1000
+Description · 855/1000
 
 ```text
-Konoha’da antrenmana başla ya da “Hızlı savaş” seçeneğine dokun!
+Naruto mu Sasuke mi? 10 şinobiden birini seç.
 
-Köyün girişindeki antrenman çemberlerinden birine gir. 10 kahramandan birini seç ve sıra beklemeden kombo çalış. Vadide 1 bot, arenada ise 3 bot seni bekliyor.
+Gölge klonlarını çağırmadan önce Rasengan’ı doldur ki onlar da bu teknikle vurabilsin. Chidori ile yakından saldır veya 8 elektrikli iğne fırlat.
 
-Şinobi Arenası — Herkes kendi başına. Parşömenleri topla ve savaş sırasında eserini değiştir. 10 dakikada en çok rakip öldüren kazanır.
+Konoha’da antrenman çemberine gir ve sıra beklemeden kombo çalış. Vadide 1 bota, arenada ise 3 bota karşı savaş.
 
-Son Vadi — İki takım, tek koridor. Dost birlikleri koru, kuleyi yık ve düşman tahtına doğru ilerle. Kazanmak için tahtı yok et.
+Şinobi Arenası — Herkes kendi başına. 30. seviyede başla ve 10 dakikada en çok rakibi sen öldür. Başlangıçtan 5 ve 8 dakika sonra merkezin yakınında efsanevi bir eser belirir. Ölürsen eseri düşürürsün!
 
-Eşleştirme açıkken iki modda aynı anda rakip arayabilir ya da tek bir mod seçebilirsin.
+Son Vadi — Tek koridorlu bir MOBA’da 1×1’den 5×5’e kadar takım savaşlarına katıl. Tarafını seç, birliklerini koru, kuleyi yık ve düşman tahtını yok et.
+
+PvP’de kahraman ustalığını geliştir, günlük görevleri tamamla ve akademi öğrenciliğinden efsanevi şinobiliğe yüksel.
+
+“Hızlı savaş” açıkken iki modda aynı anda rakip ara veya tek bir mod seç.
 ```
 
 ### Запуск · id · Bahasa Indonesia
@@ -438,24 +532,28 @@ Promotional text · 19/25
 Latihan tanpa antre
 ```
 
-Первая строка для телефона · 52
+Первая строка для телефона · 47
 
 ```text
-Dari Konoha, pilih latihan atau “Pertarungan cepat”!
+Naruto atau Sasuke? Pilih satu dari 10 shinobi.
 ```
 
-Description · 579/1000
+Description · 844/1000
 
 ```text
-Dari Konoha, pilih latihan atau “Pertarungan cepat”!
+Naruto atau Sasuke? Pilih satu dari 10 shinobi.
 
-Masuk ke lingkaran latihan di gerbang desa. Pilih satu dari 10 hero dan asah kombo tanpa antre. Hadapi 1 bot di Lembah atau 3 bot di Arena.
+Isi daya Rasengan sebelum memanggil klon bayangan agar mereka juga bisa memakainya. Gunakan Chidori dari dekat atau tembakkan 8 jarum listrik.
 
-Di Arena Shinobi, semua jadi lawan. Ambil gulungan dan ganti artefak sambil bertarung. Pemain dengan kill terbanyak dalam 10 menit menang.
+Masuk ke lingkaran latihan di Konoha dan asah kombo tanpa antre. Lawan 1 bot di Lembah atau 3 bot di Arena.
 
-Di Lembah Akhir, dua tim bertarung di satu jalur. Kawal minion timmu, robohkan menara, lalu terobos hingga ke takhta musuh. Hancurkan takhta untuk menang.
+Arena Shinobi — semua jadi lawan. Mulai di level 30 dan raih kill terbanyak dalam 10 menit. Artefak legendaris muncul di dekat pusat arena pada menit ke-5 dan ke-8. Jika kamu gugur, artefakmu jatuh!
 
-Saat pencarian lawan tersedia, cari lawan di kedua mode sekaligus atau pilih salah satu.
+Lembah Akhir — MOBA tim satu jalur dari 1×1 hingga 5×5. Pilih kubu, kawal minion, robohkan menara dan hancurkan takhta musuh.
+
+Di PvP, tingkatkan penguasaan hero dan selesaikan misi harian. Naik pangkat dari Murid Akademi hingga Shinobi Legendaris.
+
+Saat “Pertarungan cepat” tersedia, cari lawan di kedua mode sekaligus atau pilih salah satu.
 ```
 
 ### Запуск · vi · Tiếng Việt
@@ -478,24 +576,28 @@ Promotional text · 24/25
 Luyện tập không xếp hàng
 ```
 
-Первая строка для телефона · 47
+Первая строка для телефона · 45
 
 ```text
-Từ Konoha, vào luyện tập hoặc chọn “Đấu nhanh”!
+Naruto hay Sasuke? Chọn một trong 10 shinobi.
 ```
 
-Description · 586/1000
+Description · 840/1000
 
 ```text
-Từ Konoha, vào luyện tập hoặc chọn “Đấu nhanh”!
+Naruto hay Sasuke? Chọn một trong 10 shinobi.
 
-Bước vào vòng luyện tập ở cổng làng. Chọn một trong 10 tướng và luyện combo mà không phải xếp hàng. Bạn sẽ đấu với 1 bot ở Thung lũng hoặc 3 bot ở Đấu trường.
+Tụ lực Rasengan trước khi triệu hồi ảnh phân thân để chúng cũng có thể tung chiêu này. Dùng Chidori đánh gần hoặc phóng 8 kim điện.
 
-Đấu trường Shinobi — ai cũng là đối thủ. Nhặt cuộn thư và đổi cổ vật ngay trong trận. Ai có nhiều mạng hạ gục nhất trong 10 phút sẽ thắng.
+Vào vòng luyện tập ở Konoha để luyện combo mà không cần xếp hàng. Đối đầu với 1 bot ở Thung lũng hoặc 3 bot ở Đấu trường.
 
-Thung lũng Tận Cùng — hai đội, một đường. Hộ tống lính phe mình, phá trụ rồi tiến đến ngai vàng của địch. Phá hủy ngai vàng để chiến thắng.
+Đấu trường Shinobi — ai cũng là đối thủ. Khởi đầu ở cấp 30 và giành nhiều mạng hạ gục nhất trong 10 phút. Cổ vật huyền thoại xuất hiện gần tâm đấu trường ở phút thứ 5 và 8. Nếu bị hạ, cổ vật bạn đang giữ sẽ rơi ra!
 
-Khi tính năng tìm trận mở, bạn có thể tìm đối thủ ở cả hai chế độ cùng lúc hoặc chọn một chế độ.
+Thung lũng Tận Cùng — MOBA đồng đội một đường từ 1×1 đến 5×5. Chọn phe, hộ tống lính, phá trụ rồi phá hủy ngai vàng địch.
+
+Trong PvP, nâng độ thông thạo tướng, làm nhiệm vụ hằng ngày và thăng hạng từ Học viên ninja đến Ninja huyền thoại.
+
+Khi “Đấu nhanh” mở, hãy tìm đối thủ ở cả hai chế độ cùng lúc hoặc chọn một chế độ.
 ```
 
 ### Запуск · th · ไทย
@@ -518,24 +620,28 @@ Promotional text · 21/25
 ฝึกได้เลยไม่ต้องรอคิว
 ```
 
-Первая строка для телефона · 49
+Первая строка для телефона · 47
 
 ```text
-จากโคโนฮะ ไปฝึกซ้อมหรือเลือก “ต่อสู้ด่วน” ได้เลย!
+นารูโตะหรือซาสึเกะ? เลือกชิโนบิจากทั้งหมด 10 คน
 ```
 
-Description · 502/1000
+Description · 757/1000
 
 ```text
-จากโคโนฮะ ไปฝึกซ้อมหรือเลือก “ต่อสู้ด่วน” ได้เลย!
+นารูโตะหรือซาสึเกะ? เลือกชิโนบิจากทั้งหมด 10 คน
 
-เข้าไปในวงฝึกซ้อมตรงทางเข้าหมู่บ้าน เลือกฮีโร่จากทั้งหมด 10 ตัว แล้วฝึกคอมโบได้โดยไม่ต้องรอคิว ที่หุบเขามีบอต 1 ตัว ส่วนอารีนามี 3 ตัว
+ชาร์จกระสุนวงจักรก่อนเรียกร่างแยกเงา ร่างแยกก็จะใช้ท่านี้โจมตีได้ด้วย ใช้พันปักษาโจมตีระยะประชิดหรือยิงเข็มสายฟ้า 8 เล่ม
 
-อารีนานินจา — ทุกคนคือคู่ต่อสู้ เก็บคัมภีร์และเปลี่ยนวัตถุโบราณระหว่างต่อสู้ ใครสังหารได้มากที่สุดใน 10 นาทีเป็นผู้ชนะ
+เข้าวงฝึกซ้อมที่โคโนฮะแล้วฝึกคอมโบได้เลยโดยไม่ต้องรอคิว ต่อสู้กับบอต 1 ตัวในหุบเขา หรือ 3 ตัวในอารีนา
 
-หุบเขาสิ้นสุด — สองทีม หนึ่งเลน คุ้มกันครีปฝ่ายเรา ทำลายป้อมแล้วบุกไปให้ถึงบัลลังก์ศัตรู ทำลายบัลลังก์เพื่อคว้าชัย
+อารีนานินจา — ทุกคนคือคู่ต่อสู้ เริ่มที่เลเวล 30 แล้วทำยอดสังหารให้สูงที่สุดใน 10 นาที วัตถุโบราณระดับตำนานจะปรากฏใกล้ใจกลางอารีนาเมื่อผ่านไป 5 และ 8 นาที ถ้าคุณตาย ไอเทมจะตกลงพื้น!
 
-เมื่อเปิดให้ค้นหาคู่ต่อสู้ จะค้นหาพร้อมกันทั้งสองโหมดหรือเลือกแค่โหมดเดียวก็ได้
+หุบเขาสิ้นสุด — MOBA แบบทีมเลนเดียว ตั้งแต่ 1×1 ถึง 5×5 เลือกฝ่าย คุ้มกันครีปฝ่ายเรา พังป้อมแล้วทำลายบัลลังก์ศัตรู
+
+ใน PvP พัฒนาความชำนาญฮีโร่ ทำภารกิจรายวัน แล้วไต่ระดับจากนักเรียนโรงเรียนนินจาสู่ชิโนบิในตำนาน
+
+เมื่อ “ต่อสู้ด่วน” เปิดให้เล่น ค้นหาคู่ต่อสู้ได้พร้อมกันทั้งสองโหมดหรือเลือกแค่โหมดเดียว
 ```
 
 ### Запуск · ja · 日本語
@@ -558,24 +664,28 @@ Promotional text · 12/25
 順番待ちなしで練習しよう
 ```
 
-Первая строка для телефона · 24
+Первая строка для телефона · 25
 
 ```text
-木ノ葉の里からトレーニングか「クイック対戦」へ！
+ナルトかサスケか？ 10人の忍からひとりを選ぼう。
 ```
 
-Description · 277/1000
+Description · 398/1000
 
 ```text
-木ノ葉の里からトレーニングか「クイック対戦」へ！
+ナルトかサスケか？ 10人の忍からひとりを選ぼう。
 
-里の入り口にある練習用の円に入り、10人のヒーローからひとりを選ぼう。順番待ちなしでコンボを練習できる。相手は谷ならボット1体、アリーナなら3体だ。
+影分身を呼び出す前に螺旋丸を溜めておけば、分身も螺旋丸で攻撃できる。千鳥で近くの敵を突くか、雷の針を8本放とう。
 
-忍アリーナでは自分以外の全員が敵だ。巻物を拾い、戦いながら神器を交換しよう。10分間で最も多くの敵を倒せば勝利！
+木ノ葉の里の練習用の円に入れば、順番待ちなしでコンボを練習できる。相手は谷ならボット1体、アリーナなら3体だ。
 
-終末の谷では、ふたつのチームがひとつのレーンで激突。味方のミニオンを守り、タワーを壊して敵の玉座まで攻め込もう。玉座を破壊すれば勝利だ。
+忍アリーナでは自分以外の全員が敵だ。レベル30から始めて、10分間で最多撃破を狙おう。開始から5分後と8分後に、中央付近に伝説の神器が現れる。倒されると神器を落とすぞ！
 
-マッチングが利用できるときは、両モードで同時に対戦相手を探すことも、ひとつに絞ることもできる。
+終末の谷は1×1から5×5までのシングルレーンのチーム対戦MOBA。陣営を選び、味方のミニオンを守りながらタワーを壊し、敵の玉座を破壊しよう。
+
+PvPでヒーローの熟練度を上げ、デイリー任務をこなして、忍者学校生から伝説の忍を目指そう。
+
+「クイック対戦」が利用できるときは、両モードで同時に対戦相手を探すことも、ひとつに絞ることもできる。
 ```
 
 ### Запуск · ko · 한국어
@@ -598,24 +708,28 @@ Promotional text · 14/25
 대기 없이 바로 훈련하세요
 ```
 
-Первая строка для телефона · 34
+Первая строка для телефона · 33
 
 ```text
-나뭇잎 마을에서 훈련을 시작하거나 ‘빠른 대전’에 도전하세요!
+나루토 아니면 사스케? 시노비 10명 중 한 명을 고르세요.
 ```
 
-Description · 339/1000
+Description · 493/1000
 
 ```text
-나뭇잎 마을에서 훈련을 시작하거나 ‘빠른 대전’에 도전하세요!
+나루토 아니면 사스케? 시노비 10명 중 한 명을 고르세요.
 
-마을 입구의 훈련 원 안에 들어가 영웅 10명 중 한 명을 고르세요. 대기 없이 콤보를 연습할 수 있어요. 계곡에서는 봇 1명, 아레나에서는 봇 3명을 상대해요.
+그림자 분신을 소환하기 전에 나선환을 충전하면 분신도 나선환으로 공격할 수 있어요. 치도리로 가까운 적을 찌르거나 전기 바늘 8개를 발사하세요.
 
-닌자 아레나에서는 나를 뺀 모두가 적이에요. 두루마리를 줍고 전투 중에 유물을 교체하세요. 10분 동안 적을 가장 많이 처치한 플레이어가 승리해요.
+나뭇잎 마을의 훈련 원 안에 들어가 대기 없이 콤보를 연습하세요. 계곡에서는 봇 1명, 아레나에서는 봇 3명을 상대해요.
 
-종말의 계곡에서는 두 팀이 하나의 공격로에서 맞붙어요. 아군 미니언을 지키며 포탑을 무너뜨리고 적의 왕좌까지 진격하세요. 왕좌를 파괴하면 승리해요.
+닌자 아레나에서는 나를 뺀 모두가 적이에요. 레벨 30에서 시작해 10분 동안 최다 처치에 도전하세요. 경기 시작 후 5분과 8분에 중앙 근처에 전설 유물이 나타나요. 쓰러지면 유물을 떨어뜨려요!
 
-매칭이 열리면 두 모드에서 동시에 상대를 찾거나 한 모드만 선택할 수 있어요.
+종말의 계곡은 하나의 공격로에서 1×1부터 5×5까지 팀으로 겨루는 MOBA예요. 진영을 고르고 아군 미니언을 지키며 포탑을 무너뜨린 뒤 적의 왕좌를 파괴하세요.
+
+PvP에서 영웅 숙련도를 높이고 일일 임무를 수행하며 아카데미 학생에서 전설의 닌자로 성장하세요.
+
+‘빠른 대전’이 열리면 두 모드에서 동시에 상대를 찾거나 한 모드만 선택할 수 있어요.
 ```
 
 ### Запуск · zh-cn · 简体中文
@@ -638,24 +752,28 @@ Promotional text · 6/25
 训练无需排队
 ```
 
-Первая строка для телефона · 19
+Первая строка для телефона · 24
 
 ```text
-从木叶出发，去训练或加入“快速对战”！
+鸣人还是佐助？从10名忍者中选出你喜欢的那一位。
 ```
 
-Description · 211/1000
+Description · 330/1000
 
 ```text
-从木叶出发，去训练或加入“快速对战”！
+鸣人还是佐助？从10名忍者中选出你喜欢的那一位。
 
-走进村口的训练圈，从10名英雄中任选一名，无需排队就能练习连招。山谷里有1个机器人等你挑战，竞技场里有3个。
+先为螺旋丸蓄力，再召唤影分身，分身也能用螺旋丸攻击。使用千鸟时，可以近身突刺，也可以射出8根雷针。
 
-忍者竞技场里，除了你，人人都是对手。拾取卷轴，边战斗边更换神器。10分钟内击杀数最多的玩家获胜。
+走进木叶村的训练圈，无需排队就能练习连招。山谷里有1个机器人等你挑战，竞技场里有3个。
 
-终结之谷里，两支队伍在同一条路线上交锋。掩护己方小兵，摧毁防御塔，一路攻到敌方王座前。摧毁王座即可获胜。
+忍者竞技场里，除了你，人人都是对手。从30级开战，争取在10分钟内拿下最多击杀。开战后第5分钟和第8分钟，场地中央附近会出现传说神器。阵亡时，携带的神器会掉落！
 
-开放匹配时，你可以同时在两种模式中寻找对手，也可以只选一种。
+终结之谷是支持1×1到5×5对战的单线团队MOBA。选择阵营，掩护己方小兵，推倒防御塔，摧毁敌方王座。
+
+在PvP中提升英雄熟练度，完成每日任务，从忍者学校学员一路成长为传说忍者。
+
+“快速对战”开放时，你可以同时在两种模式中寻找对手，也可以只选一种。
 ```
 
 ### Запуск · zh-tw · 繁體中文
@@ -678,24 +796,28 @@ Promotional text · 5/25
 訓練免排隊
 ```
 
-Первая строка для телефона · 19
+Первая строка для телефона · 24
 
 ```text
-從木葉出發，去訓練或加入「快速對戰」！
+鳴人還是佐助？從10名忍者中選出你喜歡的那一位。
 ```
 
-Description · 211/1000
+Description · 330/1000
 
 ```text
-從木葉出發，去訓練或加入「快速對戰」！
+鳴人還是佐助？從10名忍者中選出你喜歡的那一位。
 
-走進村口的訓練圈，從10名英雄中任選一名，不用排隊就能練習連招。山谷裡有1個機器人等你挑戰，競技場裡有3個。
+先為螺旋丸蓄力，再召喚影分身，分身也能用螺旋丸攻擊。使用千鳥時，可以近身突刺，也可以射出8根雷針。
 
-忍者競技場裡，除了你，人人都是對手。拾取卷軸，邊戰鬥邊更換神器。10分鐘內擊殺數最多的玩家獲勝。
+走進木葉村的訓練圈，不用排隊就能練習連招。山谷裡有1個機器人等你挑戰，競技場裡有3個。
 
-終結之谷裡，兩支隊伍在同一條路線上交鋒。掩護我方小兵，摧毀防禦塔，一路攻到敵方王座前。摧毀王座即可獲勝。
+忍者競技場裡，除了你，人人都是對手。從30級開戰，爭取在10分鐘內拿下最多擊殺。開戰後第5分鐘和第8分鐘，場地中央附近會出現傳說神器。陣亡時，攜帶的神器會掉落！
 
-開放配對時，你可以同時在兩種模式中尋找對手，也可以只選一種。
+終結之谷是支援1×1到5×5對戰的單線團隊MOBA。選擇陣營，掩護我方小兵，推倒防禦塔，摧毀敵方王座。
+
+在PvP中提升英雄熟練度，完成每日任務，從忍者學校學員一路成長為傳說忍者。
+
+「快速對戰」開放時，你可以同時在兩種模式中尋找對手，也可以只選一種。
 ```
 
 ### Запуск · ar · العربية
@@ -718,24 +840,28 @@ Promotional text · 16/25
 تدرّب بلا انتظار
 ```
 
-Первая строка для телефона · 50
+Первая строка для телефона · 55
 
 ```text
-انطلق من كونوها إلى التدريب أو اختر «معركة سريعة»!
+ناروتو أم ساسكي؟ اختر واحدًا من 10 مقاتلين من الشينوبي.
 ```
 
-Description · 516/1000
+Description · 797/1000
 
 ```text
-انطلق من كونوها إلى التدريب أو اختر «معركة سريعة»!
+ناروتو أم ساسكي؟ اختر واحدًا من 10 مقاتلين من الشينوبي.
 
-قف في دائرة التدريب عند مدخل القرية. اختر بطلك من بين 10 أبطال وتمرّن على تسديد ضربات متتالية بلا انتظار. كم روبوتًا ستواجه؟ 1 في الوادي و3 في الحلبة.
+اشحن راسينغان قبل استدعاء نسخ الظل لتتمكن هي أيضًا من الهجوم بها. استخدم تشيدوري عن قرب أو أطلق 8 إبر كهربائية.
 
-في حلبة الشينوبي، الجميع خصومك. التقط اللفائف وبدّل القطع الأثرية أثناء القتال. يفوز من يحقق أكبر عدد من القتلات خلال 10 دقائق.
+ادخل دائرة التدريب في كونوها وتمرّن على الضربات المتتالية بلا انتظار. كم روبوتًا ستواجه؟ 1 في الوادي و3 في الحلبة.
 
-في وادي النهاية يتواجه فريقان في مسار واحد. احمِ جنودك واهدم البرج وشقّ طريقك إلى عرش العدو. دمّر العرش لتفوز.
+حلبة الشينوبي — الجميع خصومك. ابدأ من المستوى 30 وحقق أكبر عدد من القتلات خلال 10 دقائق. تظهر قطعة أثرية أسطورية قرب وسط الحلبة بعد مرور 5 دقائق ثم بعد 8 دقائق من البداية. إذا سقطت في القتال تسقط منك القطعة!
 
-عندما يتاح البحث عن خصوم، يمكنك البحث في النمطين معًا أو اختيار أحدهما.
+وادي النهاية — معارك MOBA بين فريقين على مسار واحد من 1×1 إلى 5×5. اختر جانبك، واحمِ جنودك، واهدم البرج ودمّر عرش العدو.
+
+في مواجهات PvP، ارفع مستوى إتقانك للأبطال وأنجز المهام اليومية وارتقِ من طالب في الأكاديمية إلى شينوبي أسطوري.
+
+عند توفر «معركة سريعة»، ابحث عن خصوم في النمطين معًا أو اختر أحدهما.
 ```
 
 ### Запуск · hi · हिन्दी
@@ -758,24 +884,28 @@ Promotional text · 24/25
 बिना कतार के अभ्यास करें
 ```
 
-Первая строка для телефона · 57
+Первая строка для телефона · 53
 
 ```text
-कोनोहा से अभ्यास के लिए निकलें या “त्वरित मुकाबला” चुनें!
+नारुतो या सासुके? 10 शिनोबी में से अपना योद्धा चुनें।
 ```
 
-Description · 614/1000
+Description · 856/1000
 
 ```text
-कोनोहा से अभ्यास के लिए निकलें या “त्वरित मुकाबला” चुनें!
+नारुतो या सासुके? 10 शिनोबी में से अपना योद्धा चुनें।
 
-गाँव के प्रवेश द्वार पर बने अभ्यास घेरे में खड़े हों। 10 नायकों में से एक को चुनें और बिना कतार में लगे कॉम्बो का अभ्यास करें। घाटी में 1 बॉट और अखाड़े में 3 बॉट आपका इंतज़ार कर रहे हैं।
+छाया क्लोन बुलाने से पहले रासेंगन चार्ज करें, ताकि वे भी उससे वार कर सकें। चिदोरी से पास के दुश्मन पर वार करें या बिजली की 8 सुइयाँ दागें।
 
-शिनोबी अखाड़ा — यहाँ हर कोई आपका विरोधी है। लड़ते हुए स्क्रॉल उठाएँ और अवशेष बदलें। जो 10 मिनट में सबसे ज़्यादा किल करेगा, वही जीतेगा।
+कोनोहा के अभ्यास घेरे में खड़े होकर बिना कतार में लगे कॉम्बो का अभ्यास करें। घाटी में 1 बॉट और अखाड़े में 3 बॉट से लड़ें।
 
-अंत की घाटी — दो टीमें, एक लेन। अपने सैनिकों को बचाते हुए दुश्मन का टावर गिराएँ और उसके सिंहासन तक पहुँचें। जीतने के लिए सिंहासन तोड़ दें।
+शिनोबी अखाड़ा — यहाँ सभी आपके विरोधी हैं। लेवल 30 से शुरू करके 10 मिनट में सबसे ज़्यादा किल करें। मैच शुरू होने के 5 और 8 मिनट बाद अखाड़े के केंद्र के पास एक पौराणिक अवशेष दिखाई देता है। मारे जाने पर अवशेष गिर जाता है!
 
-जब मैच खोजने की सुविधा उपलब्ध हो, तो दोनों मोड में एक साथ विरोधी खोजें या कोई एक मोड चुनें।
+अंत की घाटी — एक लेन वाला टीम MOBA, 1×1 से 5×5 तक। अपना पक्ष चुनें, सैनिकों की रक्षा करें, टावर गिराएँ और दुश्मन का सिंहासन तोड़ दें।
+
+PvP में नायकों पर महारत बढ़ाएँ, दैनिक मिशन पूरे करें और अकादमी के छात्र से पौराणिक शिनोबी बनें।
+
+“त्वरित मुकाबला” उपलब्ध होने पर दोनों मोड में एक साथ विरोधी खोजें या कोई एक मोड चुनें।
 ```
 
 ### Запуск · nl · Nederlands
@@ -798,24 +928,28 @@ Promotional text · 21/25
 Train zonder wachtrij
 ```
 
-Первая строка для телефона · 44
+Первая строка для телефона · 45
 
 ```text
-Ga in Konoha trainen of kies ‘Quick battle’!
+Naruto of Sasuke? Kies een van de 10 shinobi.
 ```
 
-Description · 655/1000
+Description · 956/1000
 
 ```text
-Ga in Konoha trainen of kies ‘Quick battle’!
+Naruto of Sasuke? Kies een van de 10 shinobi.
 
-Stap bij de dorpsingang in een trainingscirkel. Kies een van de 10 helden en oefen je combo’s zonder wachtrij. In de vallei neem je het op tegen 1 bot en in de arena tegen 3.
+Laad de Rasengan op voordat je je schaduwklonen oproept. Dan kunnen zij er ook mee aanvallen. Sla van dichtbij toe met Chidori of vuur 8 elektrische naalden af.
 
-Shinobi Arena — Iedereen tegen iedereen. Verzamel boekrollen en wissel tijdens het gevecht van artefact. Wie in 10 minuten de meeste kills maakt, wint.
+Stap in Konoha in een trainingscirkel en oefen je combo’s zonder wachtrij. In de vallei vecht je tegen 1 bot en in de arena tegen 3.
 
-Valley of the End — Twee teams, één lane. Bescherm je troepen, vernietig de toren en vecht je een weg naar de vijandelijke troon. Vernietig de troon om te winnen.
+Shinobi Arena — Iedereen tegen iedereen. Start op level 30 en maak in 10 minuten de meeste kills. Na 5 en 8 minuten verschijnt er rond het midden van de arena een legendarisch artefact. Als je sneuvelt, laat je het vallen!
 
-Als matchmaking beschikbaar is, kun je in beide speltypen tegelijk naar tegenstanders zoeken of één speltype kiezen.
+Valley of the End — Een team-MOBA met één lane, van 1×1 tot 5×5. Kies je kant, bescherm je troepen, haal de toren neer en vernietig de vijandelijke troon.
+
+Word in PvP steeds beter met je helden, voltooi dagelijkse missies en groei van academieleerling tot legendarische shinobi.
+
+Als ‘Quick battle’ beschikbaar is, zoek je in beide speltypen tegelijk naar tegenstanders of kies je er één.
 ```
 
 ## Архив вариантов A и B для V4 · 31 декабря 2026
@@ -986,7 +1120,7 @@ Want to fight on the same side? Form a party of 2–5, then have everyone open A
 | [Permissions → Assets](https://create.roblox.com/dashboard/creations/experiences/10777385746/permissions) | Из 101 записи 92 Audio. Множество ID совпало с 78 в HeroVoice, 12 в NagatoAudio и двумя голосовыми пакетами. Включены оба звука с прежними ошибками Studio из `PERFORMANCE-07` | Технический доступ игры виден. Фактическое воспроизведение, отсутствие отказов модерации и разрешение на использование вне игры проверяются отдельно |
 | Game details → API services | Enable Studio access to API services выключен. Enable Mesh / Image APIs отмечен, элемент недоступен для редактирования, видна подсказка о требованиях проверки | Не включать Studio-доступ для тестов. Проверить основной и резервный пути портретов, мешей и эффектов в новом обычном клиенте, включая нехватку памяти |
 
-## Перенос текстов и выбор аудитории
+## План переноса текстов и выбора аудитории до записи анонса
 
 **Повторная проверка 02.01.2027.** [Правила публикации](https://create.roblox.com/docs/production/publishing/publish-games-and-places) и [расширения аудитории](https://create.roblox.com/docs/production/publishing/kids-and-select) разделяют закрытое тестирование, выпуск для 16+ и допуск Kids / Select. Для первого публичного шага требуются аккаунт в надлежащем состоянии от двух дней, возрастная проверка и ответ об ограниченном контенте. Для Kids / Select нужны дополнительные проверки, подходящая возрастная категория, 2FA, оценка платформы, подтверждение личности по применимым правилам, сбор либо подходящая подписка. Для Kids допускаются Minimal и Mild, для Select также Moderate. Обычная оценка требует 100 уникальных вовлечённых пользователей за 60 дней. Присвоение возрастной категории, [местные рейтинги](https://create.roblox.com/docs/production/promotion/content-ratings) и [ограничения стран](https://create.roblox.com/docs/production/promotion/regional-content-availability) проверять отдельно. Подробности предыдущей проверки сохранены ниже.
 

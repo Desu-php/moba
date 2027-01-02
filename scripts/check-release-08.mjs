@@ -18,6 +18,11 @@ const locales = 'en ru es pt fr de it pl tr id vi th ja ko zh-cn zh-tw ar hi nl'
 const localRows = [...page.matchAll(/^\| ([a-z-]+) · ([^|]+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$/gm)]
 assert.equal(fields.length,locales.length*5+12)
 assert.deepEqual(localRows.map(r=>r[1]),locales)
+// Moderation accepted shorter announcements in three locales. Keep the complete launch drafts separate.
+const saved = [...page.matchAll(/^### Сохранено · ([a-z-]+) · (\d+)\/1000\n\n```plain\n([\s\S]*?)\n```/gm)]
+assert.deepEqual(saved.map(m=>m[1]),['tr','vi','hi'])
+const lengths = [889,931,933,921,978,950,956,908,310,869,342,772,410,504,337,337,816,95,979]
+assert(page.includes('**Next update** (11/25)'))
 const seen = new Set()
 for (const [i,code] of locales.entries()) {
   const row = localRows[i]
@@ -29,13 +34,33 @@ for (const [i,code] of locales.entries()) {
   assert(notice.trim() && preview.length<=1000 && !notice.includes('\n'))
   assert.deepEqual([name,promo,first,body,preview].map(t=>t.length),row.slice(3).map(Number),code)
   assert(name.length<=50 && promo.length>0 && promo.length<=25 && body.length<=1000)
-  assert(!promo.includes('\n') && first && body.split('\n\n').length===5)
-  assert.deepEqual(body.match(/\d+/g),['10','1','3','10'],code+' heroes, bots and minutes')
+  assert(!promo.includes('\n') && first && body.split('\n\n').length===7)
+  assert.deepEqual(body.match(/\d+/g),['10','8','1','3','30','10','5','8','1','1','5','5'],code+' heroes, needles, bots, level, minutes, drops and teams')
   assert(!/Classic|три линии|instant matchmaking|мгновенн|автозаполн|Robux|guaranteed|auto[- ]?fill|\uFFFD/i.test(promo+'\n'+body))
+  const namesByLocale = {
+    ru:['Наруто','Саске'],th:['นารูโตะ','ซาสึเกะ'],ja:['ナルト','サスケ'],ko:['나루토','사스케'],
+    'zh-cn':['鸣人','佐助'],'zh-tw':['鳴人','佐助'],ar:['ناروتو','ساسكي'],hi:['नारुतो','सासुके']
+  }
+  for(const hero of namesByLocale[code] ?? ['Naruto','Sasuke']) {
+    assert(first.includes(hero),code+' hero '+hero)
+    assert.equal(body.split(hero).length,2,code+' repeated hero name')
+  }
+  const shorter = saved.find(m=>m[1]===code)
+  const live = shorter?.[3] ?? preview
+  assert.equal(live.length,lengths[i],code+' saved announcement length')
+  if (shorter) {
+    assert.equal(live.length,Number(shorter[2]))
+    assert(live.startsWith(notice+'\n\n'+first.split('?')[0]+'?'),code+' announcement lead')
+    assert(live.includes(code==='hi'?'कोनोहा':'Konoha'))
+    assert.deepEqual(live.match(/\d+/g),code==='hi'?['10']:['10','30','10','1','1','5','5'])
+    assert(!/Classic|Robux|official|#|\uFFFD/i.test(live))
+  }
+  assert(body.includes('MOBA') && body.includes('PvP'),code)
+  assert(!/official|официальн|#|^tags?:/im.test(body),code)
   assert(!seen.has(body),code)
   seen.add(body)
 }
-console.log('Launch page:',seen.size,'locales. Lengths, titles, leads and descriptions OK.')
+console.log('Launch page:',seen.size,'locales. Drafts and saved announcements checked,',saved.length,'shortened.')
 const currentEN=fields[4], currentRU=fields[9]
 const names = ['Быстрый бой','Арена шиноби','Долина Завершения']
 const catalog = ['QuickPlay','Village'].map(f=>read(join(game,'src/client/Locales',f+'.luau'))).join('\n')
@@ -47,8 +72,8 @@ for (const key of names) {
   assert.equal(translations.length,locales.length)
   for (const [i,term] of translations.entries()) assert(fields[5*i+4].includes(term),locales[i]+' '+term)
 }
-assert(currentEN.includes('enemy throne') && currentEN.includes('When matchmaking is available'))
-assert(currentRU.includes('вражескому трону') && currentRU.includes('Когда поиск доступен'))
+assert(currentEN.includes('enemy throne') && currentEN.includes('When Quick battle is available'))
+assert(currentRU.includes('вражеский трон') && currentRU.includes('Когда доступен «Быстрый бой»'))
 const [ruName,ruPromo,ruFirst,ruBody,enName,enPromo,enFirst,enBody,...alternate] = fields.slice(locales.length*5)
 assert.equal(enName,'War of the Shinobi')
 assert.equal(ruName,'Война шиноби')
@@ -136,6 +161,11 @@ assert(xml.includes('<int name="MaxPlayersInternal">30</int>'))
 const draft = read('src/client/Controllers/HeroSelectionController.luau').split('local heroes = {')[1].split('\n}')[0]
 const ids = new Set([...draft.matchAll(/\bid\s*=\s*"(\w+)"/g)].map(m=>m[1]))
 assert.equal(ids.size,10)
+assert(read('src/shared/Game/ArenaLoot.luau').includes('Events={300,480}'))
+assert(read('src/shared/Game/ArenaRules.luau').includes('Duration=600'))
+assert(read('src/shared/Config/MatchSizes.luau').includes('SingleLane = 2, Arena = 4'))
+assert(read('src/shared/Abilities/SasukeDefinitions.luau').includes('Восемь электрических игл'))
+assert(read('src/server/Services/NarutoSummonService.luau').includes('Domain.takePayload'))
 const config=read('src/shared/Config/HeroConfig.luau')
 for (const id of ids) assert(new RegExp('\\b'+id+'\\s*=\\s*\\{').test(config),id)
 assert(read('src/shared/Config/Battlefields.luau').includes('local classicInLobby = false'))
