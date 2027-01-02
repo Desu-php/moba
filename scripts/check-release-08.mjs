@@ -14,15 +14,65 @@ const read = path => readFileSync(path,'utf8').replaceAll('\r\n','\n')
 const page = read(join(docs,'08-ROBLOX-PAGE.md'))
 const fields = [...page.matchAll(/```text\n([\s\S]*?)\n```/g)].map(m=>m[1])
 const rows = [...page.matchAll(/^\| ([AB] · (?:RU|EN)) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$/gm)]
-assert.equal(fields.length,9)
-assert.equal(fields[0],'War of the Shinobi')
+const locales = 'en ru es pt fr de it pl tr id vi th ja ko zh-cn zh-tw ar hi nl'.split(' ')
+const localRows = [...page.matchAll(/^\| ([a-z-]+) · ([^|]+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$/gm)]
+assert.equal(fields.length,locales.length*5+12)
+assert.deepEqual(localRows.map(r=>r[1]),locales)
+const seen = new Set()
+for (const [i,code] of locales.entries()) {
+  const row = localRows[i]
+  const [notice,name,promo,first,body] = fields.slice(5*i,5*i+5)
+  assert(page.includes('### Запуск · '+code+' · '+row[2]))
+  assert.equal(name,code==='ru' ? 'Война шиноби' : 'War of the Shinobi')
+  assert.equal(first,body.split('\n')[0])
+  const preview = notice+'\n\n'+body
+  assert(notice.trim() && preview.length<=1000 && !notice.includes('\n'))
+  assert.deepEqual([name,promo,first,body,preview].map(t=>t.length),row.slice(3).map(Number),code)
+  assert(name.length<=50 && promo.length>0 && promo.length<=25 && body.length<=1000)
+  assert(!promo.includes('\n') && first && body.split('\n\n').length===5)
+  assert.deepEqual(body.match(/\d+/g),['10','1','3','10'],code+' heroes, bots and minutes')
+  assert(!/Classic|три линии|instant matchmaking|мгновенн|автозаполн|Robux|guaranteed|auto[- ]?fill|\uFFFD/i.test(promo+'\n'+body))
+  assert(!seen.has(body),code)
+  seen.add(body)
+}
+console.log('Launch page:',seen.size,'locales. Lengths, titles, leads and descriptions OK.')
+const currentEN=fields[4], currentRU=fields[9]
+const names = ['Быстрый бой','Арена шиноби','Долина Завершения']
+const catalog = ['QuickPlay','Village'].map(f=>read(join(game,'src/client/Locales',f+'.luau'))).join('\n')
+for (const key of names) {
+  const line = catalog.split('\n').find(l=>l.includes('["'+key+'"]'))
+  assert(line,key)
+  const parts = line.split('= "')[1].split('"')[0].split('|')
+  const translations = [parts[0],key,...parts.slice(1),parts[0]]
+  assert.equal(translations.length,locales.length)
+  for (const [i,term] of translations.entries()) assert(fields[5*i+4].includes(term),locales[i]+' '+term)
+}
+assert(currentEN.includes('enemy throne') && currentEN.includes('When matchmaking is available'))
+assert(currentRU.includes('вражескому трону') && currentRU.includes('Когда поиск доступен'))
+const [ruName,ruPromo,ruFirst,ruBody,enName,enPromo,enFirst,enBody,...alternate] = fields.slice(locales.length*5)
+assert.equal(enName,'War of the Shinobi')
+assert.equal(ruName,'Война шиноби')
+assert.equal(ruFirst,ruBody.split('\n')[0])
+assert.equal(enFirst,enBody.split('\n')[0])
+for (const s of [currentEN,currentRU]) {
+  assert(s.length>0 && s.length<=1000)
+  assert(!/Classic|три линии|two heroes|вдвоём/i.test(s))
+  assert(page.includes('· '+s.length+'/1000'))
+}
+for (const [s,terms] of [
+  [ruBody,['Быстрый бой','Конохе','без очереди','трёх','каждый сам за себя','убийств за 10 минут','одной линии','трон']],
+  [enBody,['Quick battle','Konoha','without waiting','three','free-for-all','kills in 10 minutes','single lane','throne']]
+]) for (const term of terms) assert(s.includes(term),term)
+const entries = [[ruName,ruPromo,ruBody],[enName,enPromo,enBody],
+  [ruName,alternate[0],alternate[1]],[enName,alternate[2],alternate[3]]]
 assert.deepEqual(rows.map(m=>m[1]),['A · RU','A · EN','B · RU','B · EN'])
 for (const [i,row] of rows.entries()) {
-  const promo = fields[1+i*2], body = fields[2+i*2]
-  const lengths = [fields[0],promo,body.split('\n')[0],body].map(t=>t.length)
+  const [name,promo,body] = entries[i]
+  assert(promo && body)
+  const lengths = [name,promo,body.split('\n')[0],body].map(t=>t.length)
   assert.deepEqual(lengths,row.slice(2).map(Number))
   assert(lengths[0]<=50 && lengths[1]<=25 && lengths[3]<=1000)
-  assert(!/Classic|три линии|только с ПК|Robux|instant matchmaking/i.test(body))
+  assert(!/Classic|три линии|только с ПК|Robux|instant matchmaking|автозаполн|мгновенн|guaranteed|auto[- ]?fill/i.test(promo+'\n'+body))
   console.log(row[1], lengths.join(' / '))
 }
 
